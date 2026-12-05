@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical } from "lucide-react";
 
 import {
@@ -58,6 +58,7 @@ export function ReviewExtracted() {
   const [values, setValues] = useState<ReviewValues>(SYNTHETIC_EXTRACTION);
   const [reviewed, setReviewed] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const navigate = useNavigate();
 
   const missing = missingImportantFields(values);
   const mismatch = documentMismatches(values);
@@ -178,7 +179,10 @@ export function ReviewExtracted() {
         <button
           type="button"
           disabled={!reviewed}
-          onClick={() => setConfirmed(true)}
+          onClick={() => {
+            setConfirmed(true);
+            navigate({ to: "/assessment" });
+          }}
           className={cn(
             "inline-flex items-center justify-center gap-2 rounded-full bg-primary px-7 py-3.5 font-medium text-primary-foreground shadow-lift transition",
             reviewed ? "hover:-translate-y-0.5" : "cursor-not-allowed opacity-50 shadow-none",

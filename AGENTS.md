@@ -29,3 +29,4 @@ use the editor.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
 - Review-page rules (missing important fields, document mismatches) live in src/lib/review-fields.ts with tests; mismatches are only flagged, never auto-resolved — tenant must correct and confirm.
+- Assessment calculations (rent change, budget, stress scenarios, option comparison, deadline) live in src/lib/assessment.ts with tests; null means unavailable and is never estimated, and no housing option is recommended while comparison data is missing.
