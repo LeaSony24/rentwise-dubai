@@ -28,3 +28,4 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+- Review-page rules (missing important fields, document mismatches) live in src/lib/review-fields.ts with tests; mismatches are only flagged, never auto-resolved — tenant must correct and confirm.

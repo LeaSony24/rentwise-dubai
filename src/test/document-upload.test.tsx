@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const navigateMock = vi.fn();
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigateMock }));
+
 import { DocumentUpload } from "@/components/upload/document-upload";
 import { MAX_PDF_BYTES } from "@/lib/pdf-file";
 
