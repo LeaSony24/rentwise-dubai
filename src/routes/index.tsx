@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight, BarChart3, BellRing, CalendarClock, CheckCircle2, FileSearch, Home, Lock,
   MessageSquareText, ShieldCheck, Signpost, Wallet, UserCheck, Scale,
@@ -60,7 +60,7 @@ function Index() {
             <a href="#how-it-works" className="transition-colors hover:text-foreground">How It Works</a>
             <a href="#features" className="transition-colors hover:text-foreground">Features</a>
           </div>
-          <a href="#get-started" className="shrink-0 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-accent-foreground transition hover:opacity-90">Get Started</a>
+          <Link to="/upload" className="shrink-0 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-accent-foreground transition hover:opacity-90">Get Started</Link>
         </nav>
       </header>
 
@@ -77,9 +77,9 @@ function Index() {
               Understand your rent renewal, evaluate your finances, explore your options and negotiate with confidence.
             </p>
             <div id="get-started" className="mt-9 flex flex-col gap-3 sm:flex-row">
-              <a href="#get-started" className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-7 py-3.5 font-medium text-primary-foreground shadow-lift transition hover:-translate-y-0.5">
+              <Link to="/upload" className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-7 py-3.5 font-medium text-primary-foreground shadow-lift transition hover:-translate-y-0.5">
                 Start My Assessment <ArrowRight className="size-4" />
-              </a>
+              </Link>
               <a href="#how-it-works" className="inline-flex items-center justify-center rounded-full border border-border bg-card px-7 py-3.5 font-medium transition hover:bg-secondary">
                 Explore How It Works
               </a>
