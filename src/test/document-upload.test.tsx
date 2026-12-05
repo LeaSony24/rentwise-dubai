@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DocumentUpload } from "@/components/upload/document-upload";
+import { MAX_PDF_BYTES } from "@/lib/pdf-file";
 
 const AGREEMENT_INPUT = "Upload tenancy agreement PDF";
 const NOTICE_INPUT = "Upload rental renewal notice PDF";
@@ -63,5 +64,48 @@ describe("Document Upload", () => {
     fireEvent.click(screen.getByRole("button", { name: /Remove Tenancy Agreement/i }));
     expect(continueButton()).toBeDisabled();
     expect(screen.queryByText("tenancy-agreement.pdf")).not.toBeInTheDocument();
+  });
+
+  it("rejects a PDF over 10 MB with a size message and keeps Continue disabled", () => {
+    render(<DocumentUpload />);
+
+    pick(AGREEMENT_INPUT, pdfFile("huge-scan.pdf", MAX_PDF_BYTES + 1));
+    settleUploads();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "File exceeds the 10 MB limit. Please upload a smaller PDF.",
+    );
+    expect(screen.queryByText("huge-scan.pdf")).not.toBeInTheDocument();
+    expect(continueButton()).toBeDisabled();
+  });
+
+  it("accepts a PDF at exactly 10 MB and lets the tenant continue", () => {
+    render(<DocumentUpload />);
+
+    pick(AGREEMENT_INPUT, pdfFile("big-agreement.pdf", MAX_PDF_BYTES));
+    settleUploads();
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("big-agreement.pdf")).toBeInTheDocument();
+    expect(continueButton()).toBeDisabled();
+
+    pick(NOTICE_INPUT, pdfFile("renewal-notice.pdf"));
+    settleUploads();
+    expect(continueButton()).toBeEnabled();
+  });
+
+  it("lets the tenant select another file after an oversized PDF is rejected", () => {
+    render(<DocumentUpload />);
+
+    pick(AGREEMENT_INPUT, pdfFile("huge-scan.pdf", MAX_PDF_BYTES + 1));
+    settleUploads();
+    expect(continueButton()).toBeDisabled();
+
+    pick(AGREEMENT_INPUT, pdfFile("tenancy-agreement.pdf"));
+    settleUploads();
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("tenancy-agreement.pdf")).toBeInTheDocument();
+    expect(continueButton()).toBeDisabled();
   });
 });

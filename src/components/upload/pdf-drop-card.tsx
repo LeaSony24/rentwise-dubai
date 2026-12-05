@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, FileText, RefreshCw, Trash2, UploadCloud } from "lucide-react";
 
 import { Progress } from "@/components/ui/progress";
-import { PDF_ACCEPT, PDF_REJECT_MESSAGE, formatFileSize, isPdfFile } from "@/lib/pdf-file";
+import { MAX_PDF_LABEL, PDF_ACCEPT, formatFileSize, pdfFileError } from "@/lib/pdf-file";
 import { cn } from "@/lib/utils";
 
 type UploadStatus = "idle" | "uploading" | "ready";
@@ -55,8 +55,9 @@ export function PdfDropCard({ title, description, inputLabel, file, onFileChange
   const handleFile = (picked: File | undefined) => {
     if (!picked) return;
 
-    if (!isPdfFile(picked)) {
-      setError(PDF_REJECT_MESSAGE);
+    const rejection = pdfFileError(picked);
+    if (rejection) {
+      setError(rejection);
       onFileChange(null);
       return;
     }
@@ -84,7 +85,9 @@ export function PdfDropCard({ title, description, inputLabel, file, onFileChange
           </span>
           <div>
             <h3 className="font-semibold">{title}</h3>
-            <p className="mt-0.5 text-xs uppercase tracking-wider text-muted-foreground">PDF only</p>
+            <p className="mt-0.5 text-xs uppercase tracking-wider text-muted-foreground">
+              PDF only · up to {MAX_PDF_LABEL}
+            </p>
           </div>
         </div>
         <span
