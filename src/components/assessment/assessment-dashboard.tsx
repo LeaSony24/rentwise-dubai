@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 import {
-  SAMPLE_ASSESSMENT as A,
+  SAMPLE_ASSESSMENT,
   canCompareOptions,
   deadlineStatus,
   housingOptions,
@@ -27,11 +27,13 @@ import {
   type OptionCosts,
 } from "@/lib/assessment";
 import { cn } from "@/lib/utils";
+import { useRenewalState } from "@/components/renewal-state";
+import { reviewAssessment } from "@/lib/review-assessment";
 
-const fmt = (n: number | null) =>
-  n === null ? "Not available" : `${A.currency} ${Math.round(n).toLocaleString("en-US")}`;
-const fmtDate = (d: string) =>
-  new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const formatAmount = (n: number | null, currency: string) =>
+  n === null || !currency ? "Not available" : `${currency} ${Math.round(n).toLocaleString("en-US")}`;
+const fmtDate = (d: string | null) =>
+  !d || !Number.isFinite(new Date(`${d}T00:00:00Z`).getTime()) ? "Not available" : new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 function Card({ title, icon: Icon, children, className }: { title: string; icon: LucideIcon; children: ReactNode; className?: string }) {
   return (
@@ -80,11 +82,21 @@ const STATUS: Record<DeadlineStatus, { label: string; tone: "neutral" | "warn" |
   "on-track": { label: "On track", tone: "ok" },
 };
 
-export function AssessmentDashboard() {
-  const change = rentChange(A.currentAnnualRent, A.proposedAnnualRent);
-  const budget = A.monthlyIncome === null ? null : monthlyBudget(A.monthlyIncome, A.proposedAnnualRent, A.expenses);
-  const scenarios = A.monthlyIncome === null ? [] : stressScenarios(A.monthlyIncome, A.proposedAnnualRent, A.expenses);
-  const options = housingOptions(A);
+export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
+  const { confirmedValues } = useRenewalState();
+  const isDemo = demo && import.meta.env.DEV;
+  const A = isDemo ? SAMPLE_ASSESSMENT : reviewAssessment(confirmedValues);
+  const fmt = (n: number | null) => formatAmount(n, A.currency);
+  const change = A.currentAnnualRent === null || A.proposedAnnualRent === null ? null : rentChange(A.currentAnnualRent, A.proposedAnnualRent);
+  const budget = A.monthlyIncome === null || A.proposedAnnualRent === null ? null : monthlyBudget(A.monthlyIncome, A.proposedAnnualRent, A.expenses);
+  const scenarios = A.monthlyIncome === null || A.proposedAnnualRent === null ? [] : stressScenarios(A.monthlyIncome, A.proposedAnnualRent, A.expenses);
+  const options = A.currentAnnualRent === null || A.proposedAnnualRent === null || A.contractEndDate === null
+    ? {
+        stay: { monthly: A.proposedAnnualRent === null ? null : A.proposedAnnualRent / 12, firstYear: A.proposedAnnualRent, moving: 0, missing: A.proposedAnnualRent === null ? ["Proposed annual rent"] : [] },
+        negotiate: { monthly: null, firstYear: null, moving: 0, missing: ["Negotiation target rent"] },
+        move: { monthly: null, firstYear: null, moving: null, missing: ["Alternative property rent", "Moving costs"] },
+      }
+    : housingOptions({ ...A, currentAnnualRent: A.currentAnnualRent, proposedAnnualRent: A.proposedAnnualRent, contractEndDate: A.contractEndDate });
   const comparable = canCompareOptions(options);
 
   // Computed after mount so the server and browser agree on "today".
@@ -113,8 +125,7 @@ export function AssessmentDashboard() {
       <div className="mt-6 flex items-start gap-3 rounded-2xl border border-dashed border-primary/50 bg-teal-soft px-5 py-4 text-sm">
         <FlaskConical className="mt-0.5 size-5 shrink-0 text-primary" />
         <p className="text-accent">
-          <span className="font-medium">Sample data only.</span> All figures on this page are
-          synthetic placeholders — not a real tenant, property, income or market figure.
+          {isDemo ? <><span className="font-medium">Development demo data only.</span> All figures are synthetic placeholders — not a real tenant, property, income or market figure.</> : confirmedValues ? "Based on your confirmed document details. Financial and market information not provided is unavailable." : "No confirmed information is available. Review and confirm your document details first."}
         </p>
       </div>
 
@@ -142,8 +153,8 @@ export function AssessmentDashboard() {
         <Card title="Rent Assessment" icon={TrendingUp}>
           <Row label="Current annual rent" value={fmt(A.currentAnnualRent)} />
           <Row label="Proposed annual rent" value={fmt(A.proposedAnnualRent)} />
-          <Row label="Annual difference" value={`${change.difference >= 0 ? "+" : "−"}${fmt(Math.abs(change.difference))}`} strong />
-          <Row label="Percentage increase" value={change.percent === null ? "Not available" : `${change.percent.toFixed(1)}%`} strong />
+          <Row label="Annual difference" value={change && A.currency ? `${change.difference >= 0 ? "+" : "−"}${fmt(Math.abs(change.difference))}` : "Not available"} strong />
+          <Row label="Percentage increase" value={change?.percent == null ? "Not available" : `${change.percent.toFixed(1)}%`} strong />
           <Row
             label="Market rent status"
             value={A.marketAnnualRent === null ? <Pill tone="warn">Verified market data unavailable</Pill> : fmt(A.marketAnnualRent)}
@@ -228,9 +239,9 @@ export function AssessmentDashboard() {
           </div>
         )}
         <div className="grid gap-4 md:grid-cols-3">
-          <OptionCard name="Stay" icon={Home} blurb="Renew at the proposed rent." costs={options.stay} />
-          <OptionCard name="Negotiate" icon={Scale} blurb="Propose a different rent to your landlord." costs={options.negotiate} />
-          <OptionCard name="Move" icon={Truck} blurb="Relocate to another property." costs={options.move} />
+          <OptionCard name="Stay" icon={Home} blurb="Renew at the proposed rent." costs={options.stay} currency={A.currency} />
+          <OptionCard name="Negotiate" icon={Scale} blurb="Propose a different rent to your landlord." costs={options.negotiate} currency={A.currency} />
+          <OptionCard name="Move" icon={Truck} blurb="Relocate to another property." costs={options.move} currency={A.currency} />
         </div>
       </Card>
 
@@ -263,7 +274,8 @@ export function AssessmentDashboard() {
   );
 }
 
-function OptionCard({ name, icon: Icon, blurb, costs }: { name: string; icon: LucideIcon; blurb: string; costs: OptionCosts }) {
+function OptionCard({ name, icon: Icon, blurb, costs, currency }: { name: string; icon: LucideIcon; blurb: string; costs: OptionCosts; currency: string }) {
+  const fmt = (n: number | null) => formatAmount(n, currency);
   return (
     <div className="flex flex-col rounded-2xl border border-border p-5">
       <div className="flex items-center gap-2">

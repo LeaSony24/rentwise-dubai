@@ -6,6 +6,11 @@ vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigateMock }));
 
 import { DocumentUpload } from "@/components/upload/document-upload";
 import { MAX_PDF_BYTES } from "@/lib/pdf-file";
+import { RenewalStateProvider } from "@/components/renewal-state";
+
+function renderUpload() {
+  return render(<RenewalStateProvider><DocumentUpload /></RenewalStateProvider>);
+}
 
 const AGREEMENT_INPUT = "Upload tenancy agreement PDF";
 const NOTICE_INPUT = "Upload rental renewal notice PDF";
@@ -33,7 +38,7 @@ describe("Document Upload", () => {
   afterEach(() => vi.useRealTimers());
 
   it("keeps Continue to Assessment disabled until both valid PDFs are selected", () => {
-    render(<DocumentUpload />);
+    renderUpload();
     expect(continueButton()).toBeDisabled();
 
     pick(AGREEMENT_INPUT, pdfFile("tenancy-agreement.pdf"));
@@ -46,7 +51,7 @@ describe("Document Upload", () => {
   });
 
   it("rejects a non-PDF file with an error and keeps Continue disabled", () => {
-    render(<DocumentUpload />);
+    renderUpload();
 
     pick(AGREEMENT_INPUT, new File(["png"], "contract-scan.png", { type: "image/png" }));
     settleUploads();
@@ -56,7 +61,7 @@ describe("Document Upload", () => {
   });
 
   it("shows the selected filename and size, and Remove clears the card", () => {
-    render(<DocumentUpload />);
+    renderUpload();
 
     pick(AGREEMENT_INPUT, pdfFile("tenancy-agreement.pdf", 5000));
     settleUploads();
@@ -70,7 +75,7 @@ describe("Document Upload", () => {
   });
 
   it("rejects a PDF over 10 MB with a size message and keeps Continue disabled", () => {
-    render(<DocumentUpload />);
+    renderUpload();
 
     pick(AGREEMENT_INPUT, pdfFile("huge-scan.pdf", MAX_PDF_BYTES + 1));
     settleUploads();
@@ -83,7 +88,7 @@ describe("Document Upload", () => {
   });
 
   it("accepts a PDF at exactly 10 MB and lets the tenant continue", () => {
-    render(<DocumentUpload />);
+    renderUpload();
 
     pick(AGREEMENT_INPUT, pdfFile("big-agreement.pdf", MAX_PDF_BYTES));
     settleUploads();
@@ -98,7 +103,7 @@ describe("Document Upload", () => {
   });
 
   it("lets the tenant select another file after an oversized PDF is rejected", () => {
-    render(<DocumentUpload />);
+    renderUpload();
 
     pick(AGREEMENT_INPUT, pdfFile("huge-scan.pdf", MAX_PDF_BYTES + 1));
     settleUploads();

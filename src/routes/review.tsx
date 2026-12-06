@@ -17,6 +17,8 @@ export const Route = createFileRoute("/review")({
         content: "Review and confirm the details from your rental documents before your assessment.",
       },
       { name: "robots", content: "noindex" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: ReviewRoute,

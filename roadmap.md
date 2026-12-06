@@ -1,0 +1,3 @@
+- [x] Add navigation-only shared renewal state and wire upload, review, and assessment.
+- [x] Test PDF retention, edited/confirmed values, and confirmation invalidation; verify the browser flow.
+- [x] Report changed files and test outcomes; no n8n or refresh persistence.

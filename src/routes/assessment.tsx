@@ -17,6 +17,8 @@ export const Route = createFileRoute("/assessment")({
         content: "Review your rent renewal assessment.",
       },
       { name: "robots", content: "noindex" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: AssessmentRoute,

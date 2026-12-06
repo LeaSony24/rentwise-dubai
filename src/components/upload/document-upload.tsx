@@ -1,14 +1,13 @@
-import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Info, ShieldCheck } from "lucide-react";
 
 import { PdfDropCard } from "@/components/upload/pdf-drop-card";
+import { useRenewalState } from "@/components/renewal-state";
 import { isValidPdf } from "@/lib/pdf-file";
 import { cn } from "@/lib/utils";
 
 export function DocumentUpload() {
-  const [agreement, setAgreement] = useState<File | null>(null);
-  const [notice, setNotice] = useState<File | null>(null);
+  const { agreement, setAgreement, notice, setNotice } = useRenewalState();
 
   const navigate = useNavigate();
   const canContinue = isValidPdf(agreement) && isValidPdf(notice);

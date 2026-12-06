@@ -1,15 +1,13 @@
-import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical } from "lucide-react";
 
 import {
-  SYNTHETIC_EXTRACTION,
   documentMismatches,
   isBlank,
   missingImportantFields,
   type ReviewField,
-  type ReviewValues,
 } from "@/lib/review-fields";
+import { useRenewalState } from "@/components/renewal-state";
 import { cn } from "@/lib/utils";
 
 type FieldDef = { key: ReviewField; label: string; type?: "text" | "date"; hint?: string };
@@ -55,18 +53,11 @@ const LABELS = Object.fromEntries(
 ) as Record<ReviewField, string>;
 
 export function ReviewExtracted() {
-  const [values, setValues] = useState<ReviewValues>(SYNTHETIC_EXTRACTION);
-  const [reviewed, setReviewed] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
+  const { values, reviewed, confirmed, extractedValues, update, setReviewed, confirm } = useRenewalState();
   const navigate = useNavigate();
 
   const missing = missingImportantFields(values);
   const mismatch = documentMismatches(values);
-
-  const update = (key: ReviewField, value: string) => {
-    setValues((v) => ({ ...v, [key]: value }));
-    setConfirmed(false);
-  };
 
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-14 md:py-20">
@@ -81,9 +72,7 @@ export function ReviewExtracted() {
       <div className="mt-6 flex items-start gap-3 rounded-2xl border border-dashed border-primary/50 bg-teal-soft px-5 py-4 text-sm">
         <FlaskConical className="mt-0.5 size-5 shrink-0 text-primary" />
         <p className="text-accent">
-          <span className="font-medium">Sample data only.</span> Document reading isn&apos;t connected
-          yet, so these values are synthetic placeholders — not taken from your files and not a real
-          tenant.
+          {extractedValues ? "Review the extracted details before confirming." : "Document reading isn't connected yet. No information has been extracted from your files; enter your document details below."}
         </p>
       </div>
 
@@ -156,7 +145,6 @@ export function ReviewExtracted() {
           checked={reviewed}
           onChange={(e) => {
             setReviewed(e.target.checked);
-            setConfirmed(false);
           }}
           className="mt-0.5 size-4 accent-[var(--primary)]"
         />
@@ -165,7 +153,7 @@ export function ReviewExtracted() {
 
       {confirmed && (
         <p role="status" className="mt-4 flex items-center gap-2 text-sm text-primary">
-          <CheckCircle2 className="size-4" /> Information confirmed. The assessment step is coming next.
+           <CheckCircle2 className="size-4" /> Information confirmed.
         </p>
       )}
 
@@ -180,7 +168,7 @@ export function ReviewExtracted() {
           type="button"
           disabled={!reviewed}
           onClick={() => {
-            setConfirmed(true);
+            confirm();
             navigate({ to: "/assessment" });
           }}
           className={cn(
