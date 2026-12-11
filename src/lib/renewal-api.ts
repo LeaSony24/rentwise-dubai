@@ -28,8 +28,8 @@ function rootRecord(input: unknown): Record<string, unknown> | null {
   const unwrapped = Array.isArray(input) ? input[0] : input;
   const root = record(unwrapped);
   if (!root) return null;
-  if (root.extraction_validation || root.extractionValidation) return root;
-  return record(root.data) ?? record(root.result) ?? root;
+  if (root["extraction_validation"] || root["extractionValidation"]) return root;
+  return record(root["data"]) ?? record(root["result"]) ?? root;
 }
 
 function text(value: unknown): string | null {
@@ -51,8 +51,8 @@ function firstText(sources: (Record<string, unknown> | null)[], keys: string[]):
 
 function extractionValues(source: Record<string, unknown> | null): ReviewValues | null {
   if (!source) return null;
-  const agreement = record(source.tenancy_agreement) ?? record(source.agreement);
-  const notice = record(source.renewal_notice) ?? record(source.notice);
+  const agreement = record(source["tenancy_agreement"]) ?? record(source["agreement"]);
+  const notice = record(source["renewal_notice"]) ?? record(source["notice"]);
   const sources = [source];
   const values: ReviewValues = {
     tenantNameAgreement: firstText([source, agreement], ["tenantNameAgreement", "tenant_name_agreement", "tenant_name", "tenantName"]),
@@ -85,28 +85,28 @@ function issueText(value: unknown): string[] {
 /** Normalize only the documented n8n contract; unknown responses never count as validated. */
 export function parseRenewalBackendResponse(input: unknown): RenewalBackendResult {
   const root = rootRecord(input);
-  const validation = record(root?.extraction_validation) ?? record(root?.extractionValidation);
-  const rawPassed = validation?.validation_passed ?? validation?.validationPassed ?? root?.validationPassed;
+  const validation = record(root?.["extraction_validation"]) ?? record(root?.["extractionValidation"]);
+  const rawPassed = validation?.["validation_passed"] ?? validation?.["validationPassed"] ?? root?.["validationPassed"];
   const validationPassed = typeof rawPassed === "boolean" ? rawPassed : null;
   const extraction = record(
-    root?.extracted_information ??
-      root?.extracted_data ??
-      root?.extraction ??
-      root?.extracted ??
-      root?.review_values ??
-      root?.extractedValues,
+    root?.["extracted_information"] ??
+      root?.["extracted_data"] ??
+      root?.["extraction"] ??
+      root?.["extracted"] ??
+      root?.["review_values"] ??
+      root?.["extractedValues"],
   );
-  const draft = text(root?.draft);
+  const draft = text(root?.["draft"]);
   return {
     validationPassed,
     validationIssues: issueText(
-      validation?.issues ?? validation?.validation_issues ?? validation?.errors ?? root?.validation_issues ?? root?.validationIssues,
+      validation?.["issues"] ?? validation?.["validation_issues"] ?? validation?.["errors"] ?? root?.["validation_issues"] ?? root?.["validationIssues"],
     ),
     extractedValues: extractionValues(extraction),
-    status: text(root?.status),
+    status: text(root?.["status"]),
     draft,
     // A draft always needs tenant approval, even if a backend response omits or contradicts this flag.
-    requiresTenantApproval: draft !== null || root?.requires_tenant_approval === true,
+    requiresTenantApproval: draft !== null || root?.["requires_tenant_approval"] === true,
   };
 }
 
@@ -129,8 +129,8 @@ export function buildRenewalFormData(submission: RenewalSubmission): FormData {
 
 function responseError(payload: unknown): string | null {
   const root = record(payload);
-  const error = record(root?.error);
-  return text(error?.message) ?? text(root?.error) ?? text(root?.message);
+  const error = record(root?.["error"]);
+  return text(error?.["message"]) ?? text(root?.["error"]) ?? text(root?.["message"]);
 }
 
 export async function submitRenewalAssessment(
