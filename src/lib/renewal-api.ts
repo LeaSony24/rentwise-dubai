@@ -1,0 +1,160 @@
+import type { ReviewValues } from "@/lib/review-fields";
+import { amount, type FinancialValues } from "@/lib/review-assessment";
+
+export type RenewalBackendResult = {
+  validationPassed: boolean | null;
+  validationIssues: string[];
+  extractedValues: ReviewValues | null;
+  status: string | null;
+  draft: string | null;
+  requiresTenantApproval: boolean;
+};
+
+export type RenewalSubmission = {
+  agreement: File;
+  notice: File;
+  values: ReviewValues;
+  financial: FinancialValues;
+  assessmentDate?: string;
+};
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function rootRecord(input: unknown): Record<string, unknown> | null {
+  const unwrapped = Array.isArray(input) ? input[0] : input;
+  const root = record(unwrapped);
+  if (!root) return null;
+  if (root.extraction_validation || root.extractionValidation) return root;
+  return record(root.data) ?? record(root.result) ?? root;
+}
+
+function text(value: unknown): string | null {
+  if (typeof value === "string") return value.trim() || null;
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return null;
+}
+
+function firstText(sources: (Record<string, unknown> | null)[], keys: string[]): string | null {
+  for (const source of sources) {
+    if (!source) continue;
+    for (const key of keys) {
+      const value = text(source[key]);
+      if (value !== null) return value;
+    }
+  }
+  return null;
+}
+
+function extractionValues(source: Record<string, unknown> | null): ReviewValues | null {
+  if (!source) return null;
+  const agreement = record(source.tenancy_agreement) ?? record(source.agreement);
+  const notice = record(source.renewal_notice) ?? record(source.notice);
+  const sources = [source];
+  const values: ReviewValues = {
+    tenantNameAgreement: firstText([source, agreement], ["tenantNameAgreement", "tenant_name_agreement", "tenant_name", "tenantName"]),
+    tenantNameNotice: firstText([source, notice], ["tenantNameNotice", "tenant_name_notice", "tenant_name", "tenantName"]),
+    landlordName: firstText([source, agreement], ["landlordName", "landlord_name"]),
+    propertyAddressAgreement: firstText([source, agreement], ["propertyAddressAgreement", "property_address_agreement", "property_address", "propertyAddress"]),
+    propertyAddressNotice: firstText([source, notice], ["propertyAddressNotice", "property_address_notice", "property_address", "propertyAddress"]),
+    propertyType: firstText([source, agreement], ["propertyType", "property_type"]),
+    contractStartDate: firstText([source, agreement], ["contractStartDate", "contract_start_date", "start_date"]),
+    contractEndDate: firstText([source, agreement], ["contractEndDate", "contract_end_date", "end_date"]),
+    currentAnnualRent: firstText([...sources, agreement], ["currentAnnualRent", "current_annual_rent", "annual_rent"]),
+    securityDeposit: firstText([source, agreement], ["securityDeposit", "security_deposit"]),
+    currency: firstText([source, agreement, notice], ["currency"]),
+    proposedAnnualRent: firstText([source, notice], ["proposedAnnualRent", "proposed_annual_rent", "new_annual_rent"]),
+    noticeReceivedDate: firstText([source, notice], ["noticeReceivedDate", "notice_received_date", "date_received"]),
+  };
+  return Object.values(values).some((value) => value !== null) ? values : null;
+}
+
+function issueText(value: unknown): string[] {
+  if (typeof value === "string") return value.trim() ? [value.trim().slice(0, 500)] : [];
+  if (Array.isArray(value)) return value.flatMap(issueText).slice(0, 20);
+  const item = record(value);
+  if (!item) return [];
+  const message = firstText([item], ["message", "issue", "reason", "description", "error"]);
+  if (message) return [message.slice(0, 500)];
+  return Object.values(item).flatMap(issueText).slice(0, 20);
+}
+
+/** Normalize only the documented n8n contract; unknown responses never count as validated. */
+export function parseRenewalBackendResponse(input: unknown): RenewalBackendResult {
+  const root = rootRecord(input);
+  const validation = record(root?.extraction_validation) ?? record(root?.extractionValidation);
+  const rawPassed = validation?.validation_passed ?? validation?.validationPassed ?? root?.validationPassed;
+  const validationPassed = typeof rawPassed === "boolean" ? rawPassed : null;
+  const extraction = record(
+    root?.extracted_information ??
+      root?.extracted_data ??
+      root?.extraction ??
+      root?.extracted ??
+      root?.review_values ??
+      root?.extractedValues,
+  );
+  const draft = text(root?.draft);
+  return {
+    validationPassed,
+    validationIssues: issueText(
+      validation?.issues ?? validation?.validation_issues ?? validation?.errors ?? root?.validation_issues ?? root?.validationIssues,
+    ),
+    extractedValues: extractionValues(extraction),
+    status: text(root?.status),
+    draft,
+    // A draft always needs tenant approval, even if a backend response omits or contradicts this flag.
+    requiresTenantApproval: draft !== null || root?.requires_tenant_approval === true,
+  };
+}
+
+export function buildRenewalFormData(submission: RenewalSubmission): FormData {
+  const form = new FormData();
+  form.append("tenancy_agreement", submission.agreement);
+  form.append("renewal_notice", submission.notice);
+  const proposedAnnualRent = amount(submission.values.proposedAnnualRent);
+  form.append("monthly_take_home_income", submission.financial.monthlyTakeHomeIncome.trim());
+  form.append("monthly_rent", proposedAnnualRent === null ? "" : (proposedAnnualRent / 12).toFixed(2));
+  form.append("utilities", submission.financial.utilities.trim());
+  form.append("internet", submission.financial.internet.trim());
+  form.append("commute", submission.financial.commute.trim());
+  form.append("school", submission.financial.school.trim());
+  form.append("other_essentials", submission.financial.otherEssentials.trim());
+  form.append("deadline_date", submission.financial.deadlineDate.trim());
+  form.append("assessment_date", submission.assessmentDate ?? new Date().toISOString().slice(0, 10));
+  return form;
+}
+
+function responseError(payload: unknown): string | null {
+  const root = record(payload);
+  const error = record(root?.error);
+  return text(error?.message) ?? text(root?.error) ?? text(root?.message);
+}
+
+export async function submitRenewalAssessment(
+  submission: RenewalSubmission,
+  fetchImpl: typeof fetch = fetch,
+): Promise<RenewalBackendResult> {
+  let response: Response;
+  try {
+    response = await fetchImpl("/api/renewal-assessment", {
+      method: "POST",
+      body: buildRenewalFormData(submission),
+    });
+  } catch {
+    throw new Error("We couldn't reach the assessment service. Check your connection and try again.");
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("The assessment service returned an unreadable response. Please try again.");
+  }
+  if (!response.ok) {
+    throw new Error(responseError(payload) ?? "The assessment could not be completed. Please try again.");
+  }
+  return parseRenewalBackendResponse(payload);
+}

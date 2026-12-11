@@ -1,0 +1,156 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const navigateMock = vi.fn();
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigateMock,
+  Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+}));
+
+import { RenewalStateProvider, useRenewalState } from "@/components/renewal-state";
+import { ReviewExtracted } from "@/components/review/review-extracted";
+import { AssessmentDashboard } from "@/components/assessment/assessment-dashboard";
+import { SYNTHETIC_EXTRACTION } from "@/lib/review-fields";
+
+let current: ReturnType<typeof useRenewalState> | null = null;
+function Flow() {
+  const [page, setPage] = useState("review");
+  current = useRenewalState();
+  return <>
+    <button onClick={() => setPage("review")}>Review step</button>
+    <button onClick={() => setPage("assessment")}>Assessment step</button>
+    {page === "review" ? <ReviewExtracted /> : <AssessmentDashboard />}
+  </>;
+}
+function store() {
+  if (!current) throw new Error("Provider not mounted");
+  return current;
+}
+function response(payload: unknown, ok = true): Response {
+  return { ok, json: async () => payload } as Response;
+}
+const validPayload = {
+  extraction_validation: { validation_passed: true },
+  status: "assessment_ready",
+};
+
+describe("n8n renewal submission", () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    render(<RenewalStateProvider><Flow /></RenewalStateProvider>);
+    act(() => {
+      store().setAgreement(new File(["agreement"], "agreement.pdf", { type: "application/pdf" }));
+      store().setNotice(new File(["notice"], "notice.pdf", { type: "application/pdf" }));
+      store().setExtractedValues(SYNTHETIC_EXTRACTION);
+      store().setReviewed(true);
+    });
+  });
+  afterEach(() => {
+    current = null;
+    navigateMock.mockReset();
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("opens the assessment for a successful matching-document response with tenant data", async () => {
+    fetchMock.mockResolvedValue(response(validPayload));
+    fireEvent.change(screen.getByLabelText("Monthly take-home income"), { target: { value: "30000" } });
+    fireEvent.change(screen.getByLabelText("Renewal decision deadline"), { target: { value: "2027-02-28" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/assessment" }));
+    expect(store().confirmed).toBe(true);
+    expect(store().confirmedFinancialValues?.monthlyTakeHomeIncome).toBe("30000");
+    const body = fetchMock.mock.calls[0]?.[1]?.body as FormData;
+    expect(body.get("tenancy_agreement")).toBe(store().agreement);
+    expect(body.get("renewal_notice")).toBe(store().notice);
+    expect(body.get("monthly_take_home_income")).toBe("30000");
+    expect(body.get("deadline_date")).toBe("2027-02-28");
+    expect(body.get("assessment_date")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("keeps mismatched documents on review, shows extraction and issues, and rejects the draft", async () => {
+    fetchMock.mockResolvedValue(response({
+      extraction_validation: { validation_passed: false, issues: ["Tenant names do not match."] },
+      extracted_information: { tenant_name_agreement: "Extracted Tenant" },
+      status: "draft_ready",
+      draft: "This draft must not be accepted.",
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+
+    await screen.findByText("The documents need further review");
+    expect(screen.getByText("Tenant names do not match.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Tenant name (from tenancy agreement)")).toHaveValue("Extracted Tenant");
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(store().confirmed).toBe(false);
+    expect(store().backendResult).toBeNull();
+    expect(screen.queryByText("This draft must not be accepted.")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /I have reviewed/ })).not.toBeChecked();
+  });
+
+  it("treats missing validation data as a failure and does not open the assessment", async () => {
+    fetchMock.mockResolvedValue(response({ status: "draft_ready", draft: "Unvalidated draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+
+    await screen.findByText(/did not return document validation results/);
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(store().confirmed).toBe(false);
+    expect(store().backendResult).toBeNull();
+  });
+
+  it("shows an HTTP 500 error without reporting a successful assessment", async () => {
+    fetchMock.mockResolvedValue(response({ error: { message: "The assessment service could not process your documents. Please try again." } }, false));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+
+    await screen.findByText(/could not process your documents/);
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(store().confirmed).toBe(false);
+  });
+
+  it("shows a network failure without reporting a successful assessment", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+
+    await screen.findByText(/We couldn't reach the assessment service/);
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(store().confirmed).toBe(false);
+  });
+
+  it("marks a negotiation draft unapproved until explicit tenant approval", async () => {
+    fetchMock.mockResolvedValue(response({
+      extraction_validation: { validation_passed: true },
+      status: "draft_ready",
+      draft: "Dear landlord, please consider my renewal proposal.",
+      requires_tenant_approval: true,
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Assessment step" }));
+
+    expect(screen.getByText(/Unapproved draft — tenant approval required/)).toBeInTheDocument();
+    expect(screen.getByText("Dear landlord, please consider my renewal proposal.")).toBeInTheDocument();
+    const approval = screen.getByRole("checkbox", { name: /I approve this negotiation draft/ });
+    expect(approval).not.toBeChecked();
+    expect(screen.queryByRole("button", { name: /send|share/i })).not.toBeInTheDocument();
+    fireEvent.click(approval);
+    expect(approval).toBeChecked();
+    expect(store().draftApproved).toBe(true);
+    expect(screen.getByText(/Approved by the tenant/)).toBeInTheDocument();
+  });
+
+  it("prevents duplicate submissions while the first request is processing", async () => {
+    let resolveRequest!: (value: Response) => void;
+    fetchMock.mockReturnValue(new Promise<Response>((resolve) => { resolveRequest = resolve; }));
+    const button = screen.getByRole("button", { name: "Confirm Information" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /Assessing Documents/ })).toBeDisabled();
+    await act(async () => { resolveRequest(response(validPayload)); });
+    await waitFor(() => expect(store().confirmed).toBe(true));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

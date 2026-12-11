@@ -7,6 +7,7 @@ import {
   FlaskConical,
   Home,
   Info,
+  MessageSquareText,
   Scale,
   ShieldAlert,
   TrendingUp,
@@ -83,9 +84,9 @@ const STATUS: Record<DeadlineStatus, { label: string; tone: "neutral" | "warn" |
 };
 
 export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
-  const { confirmedValues } = useRenewalState();
+  const { confirmedValues, confirmedFinancialValues, backendResult, draftApproved, setDraftApproved } = useRenewalState();
   const isDemo = demo && import.meta.env.DEV;
-  const A = isDemo ? SAMPLE_ASSESSMENT : reviewAssessment(confirmedValues);
+  const A = isDemo ? SAMPLE_ASSESSMENT : reviewAssessment(confirmedValues, confirmedFinancialValues);
   const fmt = (n: number | null) => formatAmount(n, A.currency);
   const change = A.currentAnnualRent === null || A.proposedAnnualRent === null ? null : rentChange(A.currentAnnualRent, A.proposedAnnualRent);
   const budget = A.monthlyIncome === null || A.proposedAnnualRent === null ? null : monthlyBudget(A.monthlyIncome, A.proposedAnnualRent, A.expenses);
@@ -147,6 +148,36 @@ export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
           ))}
         </div>
       </section>
+
+      {backendResult?.status === "draft_ready" && backendResult.draft && (
+        <Card title="AI Negotiation Draft" icon={MessageSquareText} className="mt-6">
+          <div className={cn(
+            "flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm",
+            draftApproved ? "border-primary/40 bg-teal-soft" : "border-amber-400/60 bg-amber-50",
+          )}>
+            <AlertTriangle className={cn("mt-0.5 size-4 shrink-0", draftApproved ? "text-primary" : "text-amber-600")} />
+            <p className="text-muted-foreground">
+              <span className="font-medium text-foreground">{draftApproved ? "Approved by the tenant." : "Unapproved draft — tenant approval required."}</span>{" "}
+              This draft has not been sent or shared.
+            </p>
+          </div>
+          <div className="mt-4 rounded-2xl border border-border bg-background p-5">
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{backendResult.draft}</p>
+          </div>
+          <label className="mt-4 flex items-start gap-3 rounded-2xl border border-border bg-secondary px-5 py-4 text-sm">
+            <input
+              type="checkbox"
+              checked={draftApproved}
+              onChange={(event) => setDraftApproved(event.target.checked)}
+              className="mt-0.5 size-4 accent-[var(--primary)]"
+            />
+            <span>I approve this negotiation draft for any future sending or sharing action.</span>
+          </label>
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            Approval only records your choice in this session. RentWise has no sending or sharing action connected, and nothing is sent automatically.
+          </p>
+        </Card>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {/* 2. Rent assessment */}

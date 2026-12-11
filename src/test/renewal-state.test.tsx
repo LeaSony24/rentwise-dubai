@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -32,7 +32,7 @@ function store() {
 function start() {
   render(<RenewalStateProvider><Flow /></RenewalStateProvider>);
 }
-afterEach(() => { current = null; vi.useRealTimers(); });
+afterEach(() => { current = null; vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("Shared renewal state", () => {
   it("retains both exact PDF File objects across step unmounts", () => {
@@ -54,14 +54,23 @@ describe("Shared renewal state", () => {
     expect(screen.getByText("notice.pdf")).toBeInTheDocument();
   });
 
-  it("preserves extraction, edits and confirmed snapshots for assessment", () => {
+  it("preserves extraction, edits and confirmed snapshots for assessment", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ validationPassed: true, validationIssues: [], extractedValues: null, status: "assessment_ready", draft: null, requiresTenantApproval: false }),
+    } as Response);
     start();
-    act(() => store().setExtractedValues(SYNTHETIC_EXTRACTION));
+    act(() => {
+      store().setAgreement(new File(["agreement"], "agreement.pdf", { type: "application/pdf" }));
+      store().setNotice(new File(["notice"], "notice.pdf", { type: "application/pdf" }));
+      store().setExtractedValues(SYNTHETIC_EXTRACTION);
+    });
     fireEvent.click(screen.getByRole("button", { name: "Review step" }));
     fireEvent.change(screen.getByLabelText("Tenant name (from tenancy agreement)"), { target: { value: "Edited Tenant" } });
     fireEvent.change(screen.getByLabelText("Proposed annual rent"), { target: { value: "125000" } });
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+    await waitFor(() => expect(store().confirmed).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Assessment step" }));
     expect(store().extractedValues?.proposedAnnualRent).toBe("110000");
     expect(store().values.proposedAnnualRent).toBe("125000");

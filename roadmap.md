@@ -1,3 +1,7 @@
 - [x] Add navigation-only shared renewal state and wire upload, review, and assessment.
 - [x] Test PDF retention, edited/confirmed values, and confirmation invalidation; verify the browser flow.
 - [x] Report changed files and test outcomes; no n8n or refresh persistence.
+- [ ] Add a server-side n8n renewal-assessment proxy with the webhook URL kept server-only.
+- [ ] Submit confirmed PDFs and tenant financial details once, with validation and failure handling.
+- [ ] Handle mismatched documents and unapproved negotiation drafts without changing the visual design.
+- [ ] Add integration tests and verify a real request reaches the production n8n webhook.

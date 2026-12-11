@@ -1,0 +1,84 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { handleRenewalAssessmentRequest } from "@/lib/renewal-proxy";
+
+const ENV = { N8N_RENEWAL_WEBHOOK_URL: "https://n8n.example.test/webhook/renewal" };
+
+function request(): Request {
+  const form = new FormData();
+  form.append("tenancy_agreement", new File(["agreement"], "agreement.pdf", { type: "application/pdf" }));
+  form.append("renewal_notice", new File(["notice"], "notice.pdf", { type: "application/pdf" }));
+  form.append("monthly_take_home_income", "30000");
+  form.append("monthly_rent", "9166.67");
+  form.append("utilities", "900");
+  form.append("internet", "400");
+  form.append("commute", "1200");
+  form.append("school", "");
+  form.append("other_essentials", "3000");
+  form.append("deadline_date", "2027-02-28");
+  form.append("assessment_date", "2026-12-11");
+  return new Request("http://localhost/api/renewal-assessment", { method: "POST", body: form });
+}
+
+describe("server-side n8n proxy", () => {
+  it("forwards both PDFs and all assessment fields and normalizes a successful response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      extraction_validation: { validation_passed: true },
+      status: "draft_ready",
+      draft: "Tenant review required",
+      requires_tenant_approval: true,
+    }), { status: 200 }));
+    const result = await handleRenewalAssessmentRequest(request(), ENV, fetchMock);
+
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({ validationPassed: true, status: "draft_ready", requiresTenantApproval: true });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(ENV.N8N_RENEWAL_WEBHOOK_URL);
+    expect(init.redirect).toBe("manual");
+    const body = init.body as FormData;
+    expect((body.get("tenancy_agreement") as File).name).toBe("agreement.pdf");
+    expect((body.get("renewal_notice") as File).name).toBe("notice.pdf");
+    expect(body.get("monthly_take_home_income")).toBe("30000");
+    expect(body.get("monthly_rent")).toBe("9166.67");
+    expect(body.get("school")).toBe("");
+    expect(body.get("assessment_date")).toBe("2026-12-11");
+  });
+
+  it("returns an error for an n8n HTTP 500 response", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("failure", { status: 500 }));
+    const result = await handleRenewalAssessmentRequest(request(), ENV, fetchMock);
+    expect(result.status).toBe(502);
+    expect(await result.json()).toMatchObject({ error: { message: expect.stringContaining("could not process") } });
+  });
+
+  it("returns an error for a network failure", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError("connection failed"));
+    const result = await handleRenewalAssessmentRequest(request(), ENV, fetchMock);
+    expect(result.status).toBe(502);
+    expect(await result.json()).toMatchObject({ error: { message: expect.stringContaining("couldn't reach") } });
+  });
+
+  it("returns an error for invalid JSON", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("not-json", { status: 200 }));
+    const result = await handleRenewalAssessmentRequest(request(), ENV, fetchMock);
+    expect(result.status).toBe(502);
+    expect(await result.json()).toMatchObject({ error: { message: expect.stringContaining("invalid response") } });
+  });
+
+  it("passes through missing validation as unvalidated, never as success", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "draft_ready" }), { status: 200 }));
+    const result = await handleRenewalAssessmentRequest(request(), ENV, fetchMock);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({ validationPassed: null });
+  });
+
+  it("rejects invalid PDFs before calling n8n", async () => {
+    const form = new FormData();
+    form.append("tenancy_agreement", new File(["image"], "image.png", { type: "image/png" }));
+    form.append("renewal_notice", new File(["notice"], "notice.pdf", { type: "application/pdf" }));
+    const fetchMock = vi.fn();
+    const result = await handleRenewalAssessmentRequest(new Request("http://localhost/api/renewal-assessment", { method: "POST", body: form }), ENV, fetchMock);
+    expect(result.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

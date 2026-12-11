@@ -1,5 +1,6 @@
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, LoaderCircle } from "lucide-react";
 
 import {
   documentMismatches,
@@ -8,9 +9,12 @@ import {
   type ReviewField,
 } from "@/lib/review-fields";
 import { useRenewalState } from "@/components/renewal-state";
+import { submitRenewalAssessment } from "@/lib/renewal-api";
+import type { FinancialValues } from "@/lib/review-assessment";
 import { cn } from "@/lib/utils";
 
 type FieldDef = { key: ReviewField; label: string; type?: "text" | "date"; hint?: string };
+type FinancialField = { key: keyof FinancialValues; label: string; type: "number" | "date" };
 
 const SECTIONS: { title: string; fields: FieldDef[] }[] = [
   {
@@ -48,16 +52,66 @@ const SECTIONS: { title: string; fields: FieldDef[] }[] = [
   },
 ];
 
+const FINANCIAL_FIELDS: FinancialField[] = [
+  { key: "monthlyTakeHomeIncome", label: "Monthly take-home income", type: "number" },
+  { key: "utilities", label: "Monthly utilities", type: "number" },
+  { key: "internet", label: "Monthly internet", type: "number" },
+  { key: "commute", label: "Monthly commute", type: "number" },
+  { key: "school", label: "Monthly school expenses", type: "number" },
+  { key: "otherEssentials", label: "Other monthly essential expenses", type: "number" },
+  { key: "deadlineDate", label: "Renewal decision deadline", type: "date" },
+];
+
 const LABELS = Object.fromEntries(
   SECTIONS.flatMap((s) => s.fields.map((f) => [f.key, f.hint ? `${f.label} (${f.hint.toLowerCase()})` : f.label])),
 ) as Record<ReviewField, string>;
 
 export function ReviewExtracted() {
-  const { values, reviewed, confirmed, extractedValues, update, setReviewed, confirm } = useRenewalState();
+  const {
+    agreement, notice, values, financialValues, reviewed, confirmed, extractedValues,
+    update, updateFinancial, setReviewed, clearConfirmation, setExtractedValues,
+    setBackendResult, confirm,
+  } = useRenewalState();
   const navigate = useNavigate();
+  const [submitting, setSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [validationIssues, setValidationIssues] = useState<string[]>([]);
+  const submissionLock = useRef(false);
 
   const missing = missingImportantFields(values);
   const mismatch = documentMismatches(values);
+
+  async function submit() {
+    if (!reviewed || !agreement || !notice || submissionLock.current) return;
+    submissionLock.current = true;
+    setSubmitting(true);
+    setSubmissionError(null);
+    setValidationIssues([]);
+    clearConfirmation();
+    try {
+      const result = await submitRenewalAssessment({ agreement, notice, values, financial: financialValues });
+      if (result.validationPassed !== true) {
+        setReviewed(false);
+        if (result.validationPassed === false) {
+          if (result.extractedValues) setExtractedValues(result.extractedValues);
+          setValidationIssues(result.validationIssues.length > 0
+            ? result.validationIssues
+            : ["The documents did not pass validation. Review the extracted details and correct any differences before trying again."]);
+        } else {
+          setSubmissionError("The assessment service did not return document validation results. No assessment was opened. Please try again.");
+        }
+        return;
+      }
+      setBackendResult(result);
+      confirm();
+      navigate({ to: "/assessment" });
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : "The assessment could not be completed. Please try again.");
+    } finally {
+      submissionLock.current = false;
+      setSubmitting(false);
+    }
+  }
 
   return (
     <main className="mx-auto w-full max-w-5xl px-5 py-14 md:py-20">
@@ -72,7 +126,7 @@ export function ReviewExtracted() {
       <div className="mt-6 flex items-start gap-3 rounded-2xl border border-dashed border-primary/50 bg-teal-soft px-5 py-4 text-sm">
         <FlaskConical className="mt-0.5 size-5 shrink-0 text-primary" />
         <p className="text-accent">
-          {extractedValues ? "Review the extracted details before confirming." : "Document reading isn't connected yet. No information has been extracted from your files; enter your document details below."}
+          {extractedValues ? "Review the extracted details before confirming." : "Enter or correct your document details below. Your PDFs will be sent for assessment when you confirm."}
         </p>
       </div>
 
@@ -89,6 +143,26 @@ export function ReviewExtracted() {
               We haven&apos;t changed either value. Please check your documents and correct the fields if needed.
             </p>
           </div>
+        </div>
+      )}
+
+      {validationIssues.length > 0 && (
+        <div role="alert" className="mt-4 flex items-start gap-3 rounded-2xl border border-destructive/40 bg-destructive/5 px-5 py-4 text-sm">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
+          <div>
+            <p className="font-medium text-foreground">The documents need further review</p>
+            <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+              {validationIssues.map((issue) => <li key={issue}>{issue}</li>)}
+            </ul>
+            <p className="mt-1 text-muted-foreground">No assessment or negotiation draft was accepted. Correct the details and review them again.</p>
+          </div>
+        </div>
+      )}
+
+      {submissionError && (
+        <div role="alert" className="mt-4 flex items-start gap-3 rounded-2xl border border-destructive/40 bg-destructive/5 px-5 py-4 text-sm">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-destructive" />
+          <p className="text-muted-foreground"><span className="font-medium text-foreground">Assessment not completed.</span> {submissionError}</p>
         </div>
       )}
 
@@ -123,6 +197,7 @@ export function ReviewExtracted() {
                       id={id}
                       type={f.type ?? "text"}
                       value={value ?? ""}
+                      disabled={submitting}
                       onChange={(e) => update(f.key, e.target.value)}
                       aria-label={LABELS[f.key]}
                       className={cn(
@@ -137,23 +212,51 @@ export function ReviewExtracted() {
             </div>
           </section>
         ))}
+
+        <section className="rounded-3xl border border-border bg-card p-6 shadow-card">
+          <h2 className="font-display text-xl font-semibold">Financial and Deadline Details</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Optional details for your affordability assessment and deadline tracking. Blank amounts remain unavailable and are never estimated.
+          </p>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2">
+            {FINANCIAL_FIELDS.map((field) => (
+              <div key={field.key} className="min-w-0">
+                <label htmlFor={`financial-${field.key}`} className="text-sm font-medium">{field.label}</label>
+                <input
+                  id={`financial-${field.key}`}
+                  type={field.type}
+                  min={field.type === "number" ? "0" : undefined}
+                  step={field.type === "number" ? "0.01" : undefined}
+                  inputMode={field.type === "number" ? "decimal" : undefined}
+                  value={financialValues[field.key]}
+                  disabled={submitting}
+                  onChange={(event) => updateFinancial(field.key, event.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm outline-hidden transition focus:border-primary focus:ring-3 focus:ring-ring/30"
+                />
+              </div>
+            ))}
+          </div>
+        </section>
       </div>
 
       <label className="mt-8 flex items-start gap-3 rounded-2xl border border-border bg-secondary px-5 py-4 text-sm">
         <input
           type="checkbox"
           checked={reviewed}
-          onChange={(e) => {
-            setReviewed(e.target.checked);
-          }}
+          disabled={submitting}
+          onChange={(e) => setReviewed(e.target.checked)}
           className="mt-0.5 size-4 accent-[var(--primary)]"
         />
         <span>I have reviewed these details and they match my documents.</span>
       </label>
 
+      {!agreement || !notice ? (
+        <p role="alert" className="mt-4 text-sm text-destructive">Return to Documents and add both valid PDFs before confirming.</p>
+      ) : null}
+
       {confirmed && (
         <p role="status" className="mt-4 flex items-center gap-2 text-sm text-primary">
-           <CheckCircle2 className="size-4" /> Information confirmed.
+          <CheckCircle2 className="size-4" /> Information confirmed.
         </p>
       )}
 
@@ -166,17 +269,15 @@ export function ReviewExtracted() {
         </Link>
         <button
           type="button"
-          disabled={!reviewed}
-          onClick={() => {
-            confirm();
-            navigate({ to: "/assessment" });
-          }}
+          disabled={!reviewed || submitting || !agreement || !notice}
+          onClick={submit}
           className={cn(
             "inline-flex items-center justify-center gap-2 rounded-full bg-primary px-7 py-3.5 font-medium text-primary-foreground shadow-lift transition",
-            reviewed ? "hover:-translate-y-0.5" : "cursor-not-allowed opacity-50 shadow-none",
+            reviewed && !submitting && agreement && notice ? "hover:-translate-y-0.5" : "cursor-not-allowed opacity-50 shadow-none",
           )}
         >
-          <CheckCircle2 className="size-4" /> Confirm Information
+          {submitting ? <LoaderCircle className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
+          {submitting ? "Assessing Documents…" : "Confirm Information"}
         </button>
       </div>
     </main>
