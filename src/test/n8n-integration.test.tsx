@@ -12,6 +12,28 @@ import { RenewalStateProvider, useRenewalState } from "@/components/renewal-stat
 import { ReviewExtracted } from "@/components/review/review-extracted";
 import { AssessmentDashboard } from "@/components/assessment/assessment-dashboard";
 import { SYNTHETIC_EXTRACTION } from "@/lib/review-fields";
+import { buildRenewalFormData } from "@/lib/renewal-api";
+import { EMPTY_FINANCIAL_VALUES } from "@/lib/review-assessment";
+
+describe("monthly rent submission", () => {
+  it.each([
+    ["120000", "10000.00"],
+    ["110000", "9166.67"],
+    ["120,000", "10000.00"],
+    ["0", "0.00"],
+    [null, ""],
+    ["", ""],
+    ["invalid", ""],
+  ])("divides proposed annual rent %s by 12 without estimating missing values", (annual, expected) => {
+    const form = buildRenewalFormData({
+      agreement: new File(["agreement"], "agreement.pdf", { type: "application/pdf" }),
+      notice: new File(["notice"], "notice.pdf", { type: "application/pdf" }),
+      values: { ...SYNTHETIC_EXTRACTION, currentAnnualRent: "60000", proposedAnnualRent: annual },
+      financial: EMPTY_FINANCIAL_VALUES,
+    });
+    expect(form.get("monthly_rent")).toBe(expected);
+  });
+});
 
 let current: ReturnType<typeof useRenewalState> | null = null;
 function Flow() {
@@ -56,6 +78,7 @@ describe("n8n renewal submission", () => {
 
   it("opens the assessment for a successful matching-document response with tenant data", async () => {
     fetchMock.mockResolvedValue(response(validPayload));
+    fireEvent.change(screen.getByLabelText("Proposed annual rent"), { target: { value: "120000" } });
     fireEvent.change(screen.getByLabelText("Monthly take-home income"), { target: { value: "30000" } });
     fireEvent.change(screen.getByLabelText("Renewal decision deadline"), { target: { value: "2027-02-28" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
@@ -67,6 +90,8 @@ describe("n8n renewal submission", () => {
     expect(body.get("tenancy_agreement")).toBe(store().agreement);
     expect(body.get("renewal_notice")).toBe(store().notice);
     expect(body.get("monthly_take_home_income")).toBe("30000");
+    expect(body.get("monthly_rent")).toBe("10000.00");
+    expect(store().confirmedValues?.proposedAnnualRent).toBe("120000");
     expect(body.get("deadline_date")).toBe("2027-02-28");
     expect(body.get("assessment_date")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
@@ -91,13 +116,19 @@ describe("n8n renewal submission", () => {
   });
 
   it("treats missing validation data as a failure and does not open the assessment", async () => {
-    fetchMock.mockResolvedValue(response({ status: "draft_ready", draft: "Unvalidated draft" }));
+    fetchMock.mockResolvedValue(response({
+      status: "draft_ready",
+      message: "Your negotiation message is ready for review.",
+      draft: "Unvalidated draft",
+      requires_tenant_approval: true,
+    }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
 
     await screen.findByText(/did not return document validation results/);
     expect(navigateMock).not.toHaveBeenCalled();
     expect(store().confirmed).toBe(false);
     expect(store().backendResult).toBeNull();
+    expect(screen.queryByText("Unvalidated draft")).not.toBeInTheDocument();
   });
 
   it("shows an HTTP 500 error without reporting a successful assessment", async () => {

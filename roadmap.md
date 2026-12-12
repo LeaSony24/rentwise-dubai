@@ -5,3 +5,5 @@
 - [ ] Submit confirmed PDFs and tenant financial details once, with validation and failure handling.
 - [ ] Handle mismatched documents and unapproved negotiation drafts without changing the visual design.
 - [ ] Add integration tests and verify a real request reaches the production n8n webhook.
+- [x] Confirm monthly_rent uses confirmed proposed annual rent divided by 12; add calculation tests.
+- [ ] Reconcile draft_ready responses without validation with missing-validation safety requirements; waits on tenant’s contract choice.
