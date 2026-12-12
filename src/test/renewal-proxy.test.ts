@@ -2,6 +2,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { handleRenewalAssessmentRequest } from "@/lib/renewal-proxy";
+import { parseRenewalBackendResponse, submitRenewalAssessment } from "@/lib/renewal-api";
+import { SYNTHETIC_EXTRACTION } from "@/lib/review-fields";
+import { EMPTY_FINANCIAL_VALUES } from "@/lib/review-assessment";
 
 const ENV = { N8N_RENEWAL_WEBHOOK_URL: "https://n8n.example.test/webhook/renewal" };
 
@@ -32,17 +35,47 @@ describe("server-side n8n proxy", () => {
     const result = await handleRenewalAssessmentRequest(request(), ENV, fetchMock);
 
     expect(result.status).toBe(200);
-    expect(await result.json()).toMatchObject({ validationPassed: true, status: "draft_ready", requiresTenantApproval: true });
+    expect(result.headers.get("cache-control")).toBe("no-store");
+    expect(parseRenewalBackendResponse(await result.json())).toMatchObject({ validationPassed: true, status: "draft_ready", requiresTenantApproval: true });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(ENV.N8N_RENEWAL_WEBHOOK_URL);
     expect(init.redirect).toBe("manual");
     const body = init.body as FormData;
     expect((body.get("tenancy_agreement") as File).name).toBe("agreement.pdf");
     expect((body.get("renewal_notice") as File).name).toBe("notice.pdf");
+    expect(await (body.get("tenancy_agreement") as File).text()).toBe("agreement");
+    expect(await (body.get("renewal_notice") as File).text()).toBe("notice");
     expect(body.get("monthly_take_home_income")).toBe("30000");
     expect(body.get("monthly_rent")).toBe("9166.67");
     expect(body.get("school")).toBe("");
+    expect(body.get("utilities")).toBe("900");
+    expect(body.get("internet")).toBe("400");
+    expect(body.get("commute")).toBe("1200");
+    expect(body.get("other_essentials")).toBe("3000");
+    expect(body.get("deadline_date")).toBe("2027-02-28");
     expect(body.get("assessment_date")).toBe("2026-12-11");
+  });
+
+  it("round-trips the documented response through the proxy and browser parser without live requests", async () => {
+    const upstream = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "draft_ready",
+      extraction_validation: { validation_passed: true },
+      extracted_data: { proposed_annual_rent: "84000" },
+      draft: "Review before approving.", requires_tenant_approval: true,
+    })));
+    const localFetch: typeof fetch = async (_url, init) => handleRenewalAssessmentRequest(
+      new Request("http://localhost/api/renewal-assessment", init), ENV, upstream,
+    );
+    const result = await submitRenewalAssessment({
+      agreement: new File(["original agreement"], "agreement.pdf", { type: "application/pdf" }),
+      notice: new File(["original notice"], "notice.pdf", { type: "application/pdf" }),
+      values: SYNTHETIC_EXTRACTION, financial: EMPTY_FINANCIAL_VALUES,
+    }, localFetch);
+    expect(result).toMatchObject({
+      validationPassed: true, status: "draft_ready", draft: "Review before approving.",
+      requiresTenantApproval: true, extractedValues: { proposedAnnualRent: "84000" },
+    });
+    expect(upstream).toHaveBeenCalledTimes(1);
   });
 
   it("returns an error for an n8n HTTP 500 response", async () => {
@@ -70,7 +103,7 @@ describe("server-side n8n proxy", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "draft_ready" }), { status: 200 }));
     const result = await handleRenewalAssessmentRequest(request(), ENV, fetchMock);
     expect(result.status).toBe(200);
-    expect(await result.json()).toMatchObject({ validationPassed: null });
+    expect(parseRenewalBackendResponse(await result.json())).toMatchObject({ validationPassed: null, draft: null });
   });
 
   it("rejects invalid PDFs before calling n8n", async () => {

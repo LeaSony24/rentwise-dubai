@@ -106,7 +106,18 @@ export async function handleRenewalAssessmentRequest(
     } catch {
       return failure("The assessment service returned an invalid response. Please try again.", 502);
     }
-    return Response.json(parseRenewalBackendResponse(payload));
+    const result = parseRenewalBackendResponse(payload);
+    // Return the documented wire contract so the browser applies the same strict parser.
+    return Response.json({
+      status: result.status,
+      extraction_validation: {
+        validation_passed: result.validationPassed,
+        issues: result.validationIssues,
+      },
+      extracted_data: result.extractedValues,
+      draft: result.draft,
+      requires_tenant_approval: result.requiresTenantApproval,
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (controller.signal.aborted) {
       return failure("The assessment service took too long to respond. Please try again.", 504);

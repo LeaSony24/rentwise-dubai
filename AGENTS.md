@@ -32,3 +32,5 @@ use the editor.
 - Assessment calculations (rent change, budget, stress scenarios, option comparison, deadline) live in src/lib/assessment.ts with tests; null means unavailable and is never estimated, and no housing option is recommended while comparison data is missing.
 - Mount RenewalStateProvider above the root Outlet: keep File objects, extracted/editable values, and confirmation snapshots in per-tree memory across navigation, never in browser storage or module-global state.
 - Map confirmed review snapshots through review-assessment.ts for the dashboard; never fill unavailable inputs with demo data, and gate explicit dashboard demo rendering to development.
+- Keep the n8n webhook secret in the server route's proxy; forward original PDFs as multipart and return the documented wire contract so client and server use the same parser.
+- Use isAcceptableDraft across parsing, state, display and approval: only explicitly validated draft_ready responses requiring tenant approval may retain a draft, preventing alternate paths from bypassing the contract.

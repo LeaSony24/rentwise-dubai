@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
+import { isAcceptableDraft } from "@/lib/renewal-api";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -149,7 +150,7 @@ export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
         </div>
       </section>
 
-      {backendResult?.status === "draft_ready" && backendResult.draft && (
+      {backendResult && isAcceptableDraft(backendResult) && (
         <Card title="AI Negotiation Draft" icon={MessageSquareText} className="mt-6">
           <div className={cn(
             "flex items-start gap-3 rounded-2xl border px-4 py-3 text-sm",

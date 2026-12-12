@@ -57,7 +57,7 @@ describe("Shared renewal state", () => {
   it("preserves extraction, edits and confirmed snapshots for assessment", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
-      json: async () => ({ validationPassed: true, validationIssues: [], extractedValues: null, status: "assessment_ready", draft: null, requiresTenantApproval: false }),
+      json: async () => ({ extraction_validation: { validation_passed: true }, status: "assessment_ready", draft: null, requires_tenant_approval: false }),
     } as Response);
     start();
     act(() => {

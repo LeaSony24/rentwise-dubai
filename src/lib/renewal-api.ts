@@ -85,8 +85,8 @@ function issueText(value: unknown): string[] {
 /** Normalize only the documented n8n contract; unknown responses never count as validated. */
 export function parseRenewalBackendResponse(input: unknown): RenewalBackendResult {
   const root = rootRecord(input);
-  const validation = record(root?.["extraction_validation"]) ?? record(root?.["extractionValidation"]);
-  const rawPassed = validation?.["validation_passed"] ?? validation?.["validationPassed"] ?? root?.["validationPassed"];
+  const validation = record(root?.["extraction_validation"]);
+  const rawPassed = validation?.["validation_passed"];
   const validationPassed = typeof rawPassed === "boolean" ? rawPassed : null;
   const extraction = record(
     root?.["extracted_information"] ??
@@ -96,7 +96,10 @@ export function parseRenewalBackendResponse(input: unknown): RenewalBackendResul
       root?.["review_values"] ??
       root?.["extractedValues"],
   );
-  const draft = text(root?.["draft"]);
+  const requiresTenantApproval = root?.["requires_tenant_approval"] === true;
+  const draft = root?.["status"] === "draft_ready" && validationPassed === true && requiresTenantApproval
+    ? text(root?.["draft"])
+    : null;
   return {
     validationPassed,
     validationIssues: issueText(
@@ -105,9 +108,14 @@ export function parseRenewalBackendResponse(input: unknown): RenewalBackendResul
     extractedValues: extractionValues(extraction),
     status: text(root?.["status"]),
     draft,
-    // A draft always needs tenant approval, even if a backend response omits or contradicts this flag.
-    requiresTenantApproval: draft !== null || root?.["requires_tenant_approval"] === true,
+    requiresTenantApproval,
   };
+}
+
+/** Shared gate for storage, display and tenant approval, not just response parsing. */
+export function isAcceptableDraft(result: RenewalBackendResult | null): boolean {
+  return result?.status === "draft_ready" && result.validationPassed === true &&
+    result.requiresTenantApproval === true && Boolean(result.draft?.trim());
 }
 
 export function buildRenewalFormData(submission: RenewalSubmission): FormData {

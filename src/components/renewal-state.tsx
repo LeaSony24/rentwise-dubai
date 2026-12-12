@@ -1,6 +1,6 @@
 import { createContext, useContext, useReducer, type ReactNode } from "react";
 import type { ReviewField, ReviewValues } from "@/lib/review-fields";
-import type { RenewalBackendResult } from "@/lib/renewal-api";
+import { isAcceptableDraft, type RenewalBackendResult } from "@/lib/renewal-api";
 import { EMPTY_FINANCIAL_VALUES, type FinancialValues } from "@/lib/review-assessment";
 
 export const EMPTY_REVIEW_VALUES: ReviewValues = {
@@ -64,9 +64,15 @@ function reducer(state: RenewalState, action: Action): RenewalState {
     case "clearConfirmation":
       return withoutConfirmation(state);
     case "backendResult":
-      return { ...state, backendResult: action.result, draftApproved: false };
+      return {
+        ...state,
+        backendResult: action.result && !isAcceptableDraft(action.result)
+          ? { ...action.result, draft: null }
+          : action.result,
+        draftApproved: false,
+      };
     case "draftApproved":
-      return state.backendResult?.draft && state.backendResult.requiresTenantApproval
+      return isAcceptableDraft(state.backendResult)
         ? { ...state, draftApproved: action.approved }
         : state;
     case "confirm":

@@ -1,9 +1,10 @@
 - [x] Add navigation-only shared renewal state and wire upload, review, and assessment.
 - [x] Test PDF retention, edited/confirmed values, and confirmation invalidation; verify the browser flow.
 - [x] Report changed files and test outcomes; no n8n or refresh persistence.
-- [ ] Add a server-side n8n renewal-assessment proxy with the webhook URL kept server-only.
-- [ ] Submit confirmed PDFs and tenant financial details once, with validation and failure handling.
-- [ ] Handle mismatched documents and unapproved negotiation drafts without changing the visual design.
-- [ ] Add integration tests and verify a real request reaches the production n8n webhook.
+- [x] Add a server-side n8n renewal-assessment proxy with the webhook URL kept server-only.
+- [x] Submit confirmed PDFs and tenant financial details once, with validation and failure handling.
+- [x] Handle mismatched documents and unapproved negotiation drafts without changing the visual design.
+- [ ] Verify strict response-contract tests and the existing regression suite without a production request.
+- [ ] Verify a real request reaches the production n8n webhook; held until the user authorizes a live test.
 - [x] Confirm monthly_rent uses confirmed proposed annual rent divided by 12; add calculation tests.
-- [ ] Reconcile draft_ready responses without validation with missing-validation safety requirements; waits on tenant’s contract choice.
+- [x] Require explicit validation, draft_ready status and the tenant-approval flag before accepting any draft.

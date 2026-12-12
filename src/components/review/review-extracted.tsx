@@ -9,7 +9,7 @@ import {
   type ReviewField,
 } from "@/lib/review-fields";
 import { useRenewalState } from "@/components/renewal-state";
-import { submitRenewalAssessment } from "@/lib/renewal-api";
+import { isAcceptableDraft, submitRenewalAssessment } from "@/lib/renewal-api";
 import type { FinancialValues } from "@/lib/review-assessment";
 import { cn } from "@/lib/utils";
 
@@ -98,8 +98,13 @@ export function ReviewExtracted() {
             ? result.validationIssues
             : ["The documents did not pass validation. Review the extracted details and correct any differences before trying again."]);
         } else {
-          setSubmissionError("The assessment service did not return document validation results. No assessment was opened. Please try again.");
+          setValidationIssues(["The assessment service did not return document validation results. No assessment or draft was accepted. Review your document details before trying again."]);
         }
+        return;
+      }
+      if (result.status === "draft_ready" && !isAcceptableDraft(result)) {
+        setReviewed(false);
+        setValidationIssues(["The negotiation draft response is incomplete or does not explicitly require tenant approval. No draft was accepted. Review your documents before trying again."]);
         return;
       }
       setBackendResult(result);

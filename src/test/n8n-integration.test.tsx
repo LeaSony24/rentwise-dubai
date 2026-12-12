@@ -12,7 +12,7 @@ import { RenewalStateProvider, useRenewalState } from "@/components/renewal-stat
 import { ReviewExtracted } from "@/components/review/review-extracted";
 import { AssessmentDashboard } from "@/components/assessment/assessment-dashboard";
 import { SYNTHETIC_EXTRACTION } from "@/lib/review-fields";
-import { buildRenewalFormData } from "@/lib/renewal-api";
+import { buildRenewalFormData, parseRenewalBackendResponse } from "@/lib/renewal-api";
 import { EMPTY_FINANCIAL_VALUES } from "@/lib/review-assessment";
 
 describe("monthly rent submission", () => {
@@ -56,6 +56,39 @@ const validPayload = {
   extraction_validation: { validation_passed: true },
   status: "assessment_ready",
 };
+
+describe("mandatory draft response contract", () => {
+  const complete = {
+    status: "draft_ready",
+    extraction_validation: { validation_passed: true },
+    extracted_data: { proposed_annual_rent: 84000 },
+    draft: "Tenant must review this draft.",
+    requires_tenant_approval: true,
+  };
+
+  it("accepts only a complete explicitly validated draft and maps extracted_data", () => {
+    expect(parseRenewalBackendResponse(complete)).toMatchObject({
+      status: "draft_ready", validationPassed: true,
+      draft: complete.draft, requiresTenantApproval: true,
+      extractedValues: { proposedAnnualRent: "84000" },
+    });
+  });
+
+  it.each([
+    ["false validation", { extraction_validation: { validation_passed: false } }],
+    ["missing validation", { extraction_validation: null }],
+    ["string validation", { extraction_validation: { validation_passed: "true" } }],
+    ["wrong validation shape", { extraction_validation: null, validationPassed: true }],
+    ["wrong status", { status: "assessment_ready" }],
+    ["missing status", { status: null }],
+    ["false approval flag", { requires_tenant_approval: false }],
+    ["missing approval flag", { requires_tenant_approval: null }],
+    ["string approval flag", { requires_tenant_approval: "true" }],
+    ["empty draft", { draft: " " }],
+  ])("blocks draft acceptance for %s", (_label, override) => {
+    expect(parseRenewalBackendResponse({ ...complete, ...override }).draft).toBeNull();
+  });
+});
 
 describe("n8n renewal submission", () => {
   const fetchMock = vi.fn();
@@ -138,6 +171,36 @@ describe("n8n renewal submission", () => {
     await screen.findByText(/could not process your documents/);
     expect(navigateMock).not.toHaveBeenCalled();
     expect(store().confirmed).toBe(false);
+  });
+
+  it.each([false, null, "true"])("blocks draft_ready without an explicit true approval flag (%s)", async (flag) => {
+    fetchMock.mockResolvedValue(response({
+      extraction_validation: { validation_passed: true },
+      status: "draft_ready",
+      draft: "Do not display this draft.",
+      ...(flag === null ? {} : { requires_tenant_approval: flag }),
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+    await screen.findByText("The documents need further review");
+    expect(navigateMock).not.toHaveBeenCalled();
+    expect(store().confirmed).toBe(false);
+    expect(store().backendResult).toBeNull();
+    expect(screen.queryByText("Do not display this draft.")).not.toBeInTheDocument();
+  });
+
+  it("prevents state updates from bypassing validation and tenant approval", () => {
+    act(() => {
+      store().setBackendResult({
+        status: "draft_ready", validationPassed: false, validationIssues: [],
+        extractedValues: null, draft: "Rejected draft", requiresTenantApproval: true,
+      });
+      store().setDraftApproved(true);
+    });
+    expect(store().backendResult?.draft).toBeNull();
+    expect(store().draftApproved).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Assessment step" }));
+    expect(screen.queryByText("Rejected draft")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /I approve this negotiation draft/ })).not.toBeInTheDocument();
   });
 
   it("shows a network failure without reporting a successful assessment", async () => {
