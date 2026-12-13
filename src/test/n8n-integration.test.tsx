@@ -74,6 +74,32 @@ describe("mandatory draft response contract", () => {
     });
   });
 
+  it("maps production mismatch aliases and explicit validation checks", () => {
+    const result = parseRenewalBackendResponse({
+      status: "needs_review",
+      extraction_validation: {
+        validation_passed: false,
+        checks: { tenant_names_match: false, property_addresses_match: true },
+      },
+      extracted_data: {
+        tenant_name: "Sam Tenant (fictional)",
+        agreement_tenant_name: "Sam Tenant (fictional)",
+        notice_tenant_name: "Alex Tenant (fictional)",
+        property_address: "Apartment 1204, Example Tower",
+        agreement_property_address: "Apartment 1204, Example Tower",
+        notice_property_address: "Apartment 1204, Example Tower",
+      },
+    });
+    expect(result.extractedValues).toMatchObject({
+      tenantNameAgreement: "Sam Tenant (fictional)",
+      tenantNameNotice: "Alex Tenant (fictional)",
+      propertyAddressAgreement: "Apartment 1204, Example Tower",
+      propertyAddressNotice: "Apartment 1204, Example Tower",
+    });
+    expect(result.validationIssues).toContain("Validation check failed: the tenant names do not match.");
+    expect(result.draft).toBeNull();
+  });
+
   it.each([
     ["false validation", { extraction_validation: { validation_passed: false } }],
     ["missing validation", { extraction_validation: null }],
@@ -131,16 +157,26 @@ describe("n8n renewal submission", () => {
 
   it("keeps mismatched documents on review, shows extraction and issues, and rejects the draft", async () => {
     fetchMock.mockResolvedValue(response({
-      extraction_validation: { validation_passed: false, issues: ["Tenant names do not match."] },
-      extracted_information: { tenant_name_agreement: "Extracted Tenant" },
-      status: "draft_ready",
+      extraction_validation: {
+        validation_passed: false,
+        checks: { tenant_names_match: false, property_addresses_match: true },
+      },
+      extracted_data: {
+        agreement_tenant_name: "Sam Tenant (fictional)",
+        notice_tenant_name: "Alex Tenant (fictional)",
+        agreement_property_address: "Apartment 1204, Example Tower",
+        notice_property_address: "Apartment 1204, Example Tower",
+      },
+      status: "needs_review",
       draft: "This draft must not be accepted.",
     }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
 
     await screen.findByText("The documents need further review");
-    expect(screen.getByText("Tenant names do not match.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Tenant name (from tenancy agreement)")).toHaveValue("Extracted Tenant");
+    expect(screen.getByText("Validation check failed: the tenant names do not match.")).toBeInTheDocument();
+    expect(screen.getByText("The tenant name differs between the two documents.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Tenant name (from tenancy agreement)")).toHaveValue("Sam Tenant (fictional)");
+    expect(screen.getByLabelText("Tenant name (from renewal notice)")).toHaveValue("Alex Tenant (fictional)");
     expect(navigateMock).not.toHaveBeenCalled();
     expect(store().confirmed).toBe(false);
     expect(store().backendResult).toBeNull();

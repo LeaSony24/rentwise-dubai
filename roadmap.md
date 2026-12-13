@@ -4,7 +4,9 @@
 - [x] Add a server-side n8n renewal-assessment proxy with the webhook URL kept server-only.
 - [x] Submit confirmed PDFs and tenant financial details once, with validation and failure handling.
 - [x] Handle mismatched documents and unapproved negotiation drafts without changing the visual design.
-- [ ] Verify strict response-contract tests and the existing regression suite without a production request.
-- [ ] Verify a real request reaches the production n8n webhook; held until the user authorizes a live test.
+- [x] Run strict response-contract tests, the existing regression suite, and the build check.
+- [x] Run the authorized matching-document live test with the supplied final PDFs.
+- [x] Map the actual n8n mismatch field aliases and validation checks; add regression coverage.
+- [x] Run the authorized mismatched-document live test with the supplied mismatch PDF and confirm the draft remains blocked.
 - [x] Confirm monthly_rent uses confirmed proposed annual rent divided by 12; add calculation tests.
 - [x] Require explicit validation, draft_ready status and the tenant-approval flag before accepting any draft.

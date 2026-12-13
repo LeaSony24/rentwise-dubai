@@ -55,11 +55,11 @@ function extractionValues(source: Record<string, unknown> | null): ReviewValues 
   const notice = record(source["renewal_notice"]) ?? record(source["notice"]);
   const sources = [source];
   const values: ReviewValues = {
-    tenantNameAgreement: firstText([source, agreement], ["tenantNameAgreement", "tenant_name_agreement", "tenant_name", "tenantName"]),
-    tenantNameNotice: firstText([source, notice], ["tenantNameNotice", "tenant_name_notice", "tenant_name", "tenantName"]),
+    tenantNameAgreement: firstText([source, agreement], ["tenantNameAgreement", "tenant_name_agreement", "agreement_tenant_name", "agreementTenantName", "tenant_name", "tenantName"]),
+    tenantNameNotice: firstText([source, notice], ["tenantNameNotice", "tenant_name_notice", "notice_tenant_name", "noticeTenantName", "tenant_name", "tenantName"]),
     landlordName: firstText([source, agreement], ["landlordName", "landlord_name"]),
-    propertyAddressAgreement: firstText([source, agreement], ["propertyAddressAgreement", "property_address_agreement", "property_address", "propertyAddress"]),
-    propertyAddressNotice: firstText([source, notice], ["propertyAddressNotice", "property_address_notice", "property_address", "propertyAddress"]),
+    propertyAddressAgreement: firstText([source, agreement], ["propertyAddressAgreement", "property_address_agreement", "agreement_property_address", "agreementPropertyAddress", "property_address", "propertyAddress"]),
+    propertyAddressNotice: firstText([source, notice], ["propertyAddressNotice", "property_address_notice", "notice_property_address", "noticePropertyAddress", "property_address", "propertyAddress"]),
     propertyType: firstText([source, agreement], ["propertyType", "property_type"]),
     contractStartDate: firstText([source, agreement], ["contractStartDate", "contract_start_date", "start_date"]),
     contractEndDate: firstText([source, agreement], ["contractEndDate", "contract_end_date", "end_date"]),
@@ -96,15 +96,23 @@ export function parseRenewalBackendResponse(input: unknown): RenewalBackendResul
       root?.["review_values"] ??
       root?.["extractedValues"],
   );
+  const checks = record(validation?.["checks"]);
+  const checkIssues = [
+    ...(checks?.["tenant_names_match"] === false ? ["Validation check failed: the tenant names do not match."] : []),
+    ...(checks?.["property_addresses_match"] === false ? ["Validation check failed: the property addresses do not match."] : []),
+  ];
   const requiresTenantApproval = root?.["requires_tenant_approval"] === true;
   const draft = root?.["status"] === "draft_ready" && validationPassed === true && requiresTenantApproval
     ? text(root?.["draft"])
     : null;
   return {
     validationPassed,
-    validationIssues: issueText(
-      validation?.["issues"] ?? validation?.["validation_issues"] ?? validation?.["errors"] ?? root?.["validation_issues"] ?? root?.["validationIssues"],
-    ),
+    validationIssues: [
+      ...issueText(
+        validation?.["issues"] ?? validation?.["validation_issues"] ?? validation?.["errors"] ?? root?.["validation_issues"] ?? root?.["validationIssues"],
+      ),
+      ...checkIssues,
+    ],
     extractedValues: extractionValues(extraction),
     status: text(root?.["status"]),
     draft,
