@@ -101,6 +101,8 @@ export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
     : housingOptions({ ...A, currentAnnualRent: A.currentAnnualRent, proposedAnnualRent: A.proposedAnnualRent, contractEndDate: A.contractEndDate });
   const comparable = canCompareOptions(options);
 
+  const [draftText, setDraftText] = useState<string | null>(null);
+
   // Computed after mount so the server and browser agree on "today".
   const [today, setToday] = useState<Date | null>(null);
   useEffect(() => setToday(new Date()), []);
@@ -163,12 +165,20 @@ export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
             </p>
           </div>
           <div className="mt-4 rounded-2xl border border-border bg-background p-5">
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{backendResult.draft}</p>
+            <label htmlFor="draft-text" className="text-xs font-medium text-muted-foreground">Review and edit your draft (editing clears approval)</label>
+            <textarea
+              id="draft-text"
+              value={draftText ?? backendResult.draft ?? ""}
+              onChange={(event) => { setDraftText(event.target.value); if (draftApproved) setDraftApproved(false); }}
+              rows={12}
+              className="mt-2 w-full resize-y bg-transparent text-sm leading-relaxed text-foreground outline-hidden"
+            />
           </div>
           <label className="mt-4 flex items-start gap-3 rounded-2xl border border-border bg-secondary px-5 py-4 text-sm">
             <input
               type="checkbox"
               checked={draftApproved}
+              disabled={!(draftText ?? backendResult.draft ?? "").trim()}
               onChange={(event) => setDraftApproved(event.target.checked)}
               className="mt-0.5 size-4 accent-[var(--primary)]"
             />
@@ -186,12 +196,18 @@ export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
           <Row label="Current annual rent" value={fmt(A.currentAnnualRent)} />
           <Row label="Proposed annual rent" value={fmt(A.proposedAnnualRent)} />
           <Row label="Annual difference" value={change && A.currency ? `${change.difference >= 0 ? "+" : "−"}${fmt(Math.abs(change.difference))}` : "Not available"} strong />
+          <Row label="Monthly difference" value={change && A.currency ? `${change.difference >= 0 ? "+" : "−"}${fmt(Math.abs(change.difference) / 12)}` : "Not available"} />
           <Row label="Percentage increase" value={change?.percent == null ? "Not available" : `${change.percent.toFixed(1)}%`} strong />
           <Row
             label="Market rent status"
             value={A.marketAnnualRent === null ? <Pill tone="warn">Verified market data unavailable</Pill> : fmt(A.marketAnnualRent)}
           />
           <Row label="Legal compliance" value={<Pill>Not determined</Pill>} />
+          {change && change.percent !== null && A.currency && (
+            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+              Your landlord proposes {fmt(A.proposedAnnualRent)} a year instead of {fmt(A.currentAnnualRent)} — a change of {change.percent.toFixed(1)}%, or about {fmt(Math.abs(change.difference) / 12)} {change.difference >= 0 ? "more" : "less"} each month. These figures come from your confirmed document details.
+            </p>
+          )}
           <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
             We don&apos;t state a permitted increase or whether this renewal is compliant without
             verified information.
@@ -216,6 +232,16 @@ export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
                 <div className="mt-2 h-2 overflow-hidden rounded-full bg-border">
                   <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, budget.rentShare)}%` }} />
                 </div>
+                <div className="mt-3 flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Rent + listed essentials as share of income</span>
+                  <span className="font-semibold">{Number.isFinite(budget.essentialShare) ? `${budget.essentialShare.toFixed(1)}%` : "Not available"}</span>
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {budget.remaining < 0
+                    ? `Your listed costs are ${fmt(Math.abs(budget.remaining))} more than your monthly income at the proposed rent.`
+                    : `After the proposed rent and listed essentials, about ${fmt(budget.remaining)} remains each month.`}{" "}
+                  Expenses you didn&apos;t provide are not included.
+                </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Pill tone={budget.rentShare > 30 ? "warn" : "ok"}>
                     {budget.rentShare > 30 ? "Above" : "Within"} the common 30% budgeting guideline
@@ -280,10 +306,10 @@ export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {/* 6. Deadline */}
         <Card title="Deadline Tracking" icon={CalendarClock}>
-          <Row label="Your deadline" value={A.tenantDeadline ? fmtDate(A.tenantDeadline) : "Not entered"} />
+          <Row label="Your reminder date (entered by you)" value={A.tenantDeadline ? fmtDate(A.tenantDeadline) : "Not entered"} />
           <Row label="Days remaining" value={deadline?.days == null ? "—" : deadline.days < 0 ? `${Math.abs(deadline.days)} days ago` : `${deadline.days} days`} strong />
           <Row label="Status" value={deadline ? <Pill tone={STATUS[deadline.status].tone}>{STATUS[deadline.status].label}</Pill> : "—"} />
-          <p className="mt-4 text-xs text-muted-foreground">This is the deadline you entered — check it against your documents.</p>
+          <p className="mt-4 text-xs text-muted-foreground">Source: the date you entered on the review page. It is a personal reminder, not an official or legal deadline — check the dates in your documents.</p>
         </Card>
 
         {/* 7. Safety */}

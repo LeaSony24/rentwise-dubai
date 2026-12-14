@@ -19,6 +19,8 @@ describe("assessment", () => {
     const b = monthlyBudget(30000, 120000, { ...noExp, utilities: 1000 });
     expect(b.remaining).toBe(19000);
     expect(b.rentShare).toBeCloseTo(33.33, 1);
+    expect(b.essentialShare).toBeCloseTo(36.67, 1);
+    expect(monthlyBudget(0, 120000, noExp).essentialShare).toBe(Infinity);
   });
   it("stress test applies +10% rent, −10% income and both", () => {
     const [base, rent, income, both] = stressScenarios(10000, 60000, noExp).map((s) => s);

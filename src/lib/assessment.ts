@@ -38,7 +38,7 @@ export function sumExpenses(e: Expenses) {
   return Object.values(e).reduce<number>((s, v) => s + (v ?? 0), 0);
 }
 
-export type Budget = { income: number; rent: number; expenses: number; remaining: number; rentShare: number };
+export type Budget = { income: number; rent: number; expenses: number; remaining: number; rentShare: number; essentialShare: number };
 
 export function monthlyBudget(monthlyIncome: number, annualRent: number, expenses: Expenses): Budget {
   const rent = annualRent / 12;
@@ -49,6 +49,8 @@ export function monthlyBudget(monthlyIncome: number, annualRent: number, expense
     expenses: exp,
     remaining: monthlyIncome - rent - exp,
     rentShare: monthlyIncome > 0 ? (rent / monthlyIncome) * 100 : Infinity,
+    /** Rent plus listed essential expenses as a share of income. */
+    essentialShare: monthlyIncome > 0 ? ((rent + exp) / monthlyIncome) * 100 : Infinity,
   };
 }
 
