@@ -57,6 +57,11 @@ const validPayload = {
   status: "assessment_ready",
 };
 
+const MATCHING_SYNTHETIC_EXTRACTION = {
+  ...SYNTHETIC_EXTRACTION,
+  propertyAddressNotice: SYNTHETIC_EXTRACTION.propertyAddressAgreement,
+};
+
 describe("mandatory draft response contract", () => {
   const complete = {
     status: "draft_ready",
@@ -124,7 +129,7 @@ describe("n8n renewal submission", () => {
     act(() => {
       store().setAgreement(new File(["agreement"], "agreement.pdf", { type: "application/pdf" }));
       store().setNotice(new File(["notice"], "notice.pdf", { type: "application/pdf" }));
-      store().setExtractedValues(SYNTHETIC_EXTRACTION);
+      store().setExtractedValues(MATCHING_SYNTHETIC_EXTRACTION);
       store().setReviewed(true);
     });
   });

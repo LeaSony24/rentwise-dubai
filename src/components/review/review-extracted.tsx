@@ -82,7 +82,15 @@ export function ReviewExtracted() {
   const mismatch = documentMismatches(values);
 
   async function submit() {
-    if (!reviewed || !agreement || !notice || submissionLock.current) return;
+  if (
+    !reviewed ||
+    !agreement ||
+    !notice ||
+    missing.length > 0 ||
+    mismatch.tenantName ||
+    mismatch.propertyAddress ||
+    submissionLock.current
+  ) return;
     submissionLock.current = true;
     setSubmitting(true);
     setSubmissionError(null);
@@ -274,13 +282,28 @@ export function ReviewExtracted() {
         </Link>
         <button
           type="button"
-          disabled={!reviewed || submitting || !agreement || !notice}
-          onClick={submit}
+          disabled={
+          !reviewed ||
+          submitting ||
+          !agreement ||
+          !notice ||
+          missing.length > 0 ||
+          mismatch.tenantName ||
+          mismatch.propertyAddress
+        }
+         onClick={submit}
           className={cn(
             "inline-flex items-center justify-center gap-2 rounded-full bg-primary px-7 py-3.5 font-medium text-primary-foreground shadow-lift transition",
-            reviewed && !submitting && agreement && notice ? "hover:-translate-y-0.5" : "cursor-not-allowed opacity-50 shadow-none",
-          )}
-        >
+            reviewed &&
+            !submitting &&
+            agreement &&
+            notice &&
+            missing.length === 0 &&
+            !mismatch.tenantName &&
+            !mismatch.propertyAddress
+              ? "hover:-translate-y-0.5"
+              : "cursor-not-allowed opacity-50 shadow-none",          )}
+                    >
           {submitting ? <LoaderCircle className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />}
           {submitting ? "Assessing Documents…" : "Confirm Information"}
         </button>

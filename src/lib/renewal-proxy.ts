@@ -47,9 +47,19 @@ export async function handleRenewalAssessmentRequest(
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
   if (!sameOrigin(request)) return failure("This request must come from the RentWise site.", 403);
-  const webhookUrl = env["N8N_RENEWAL_WEBHOOK_URL"];
-  if (!webhookUrl) return failure("The assessment service is not configured yet. Please try again later.", 503);
+  //const webhookUrl = env["N8N_RENEWAL_WEBHOOK_URL"];
+  //if (!webhookUrl) return failure("The assessment service is not configured yet. Please try again later.", 503);
 
+  const webhookUrl = env["N8N_RENEWAL_WEBHOOK_URL"];
+
+console.log("[RentWise diagnostic]", {
+  assessmentUrlConfigured: Boolean(webhookUrl),
+  n8nVariablesAvailable: Object.keys(env).filter((key) => key.startsWith("N8N_")),
+});
+
+if (!webhookUrl) {
+  return failure("The assessment service is not configured yet. Please try again later.", 503);
+}
   let incoming: FormData;
   try {
     incoming = await request.formData();

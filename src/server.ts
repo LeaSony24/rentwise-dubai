@@ -51,6 +51,14 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
+      console.log("[RentWise runtime environment]", {
+      envType: typeof env,
+      envIsObject: typeof env === "object" && env !== null,
+      envKeys:
+      typeof env === "object" && env !== null
+      ? Object.keys(env)
+      : [],
+     });
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {

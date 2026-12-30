@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AssessmentRouteImport } from './routes/assessment'
 import { Route as ReviewRouteImport } from './routes/review'
 import { Route as UploadRouteImport } from './routes/upload'
+import { Route as ApiDocumentExtractionRouteImport } from './routes/api/document-extraction'
 import { Route as ApiRenewalAssessmentRouteImport } from './routes/api/renewal-assessment'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,11 @@ const UploadRoute = UploadRouteImport.update({
   path: '/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDocumentExtractionRoute = ApiDocumentExtractionRouteImport.update({
+  id: '/api/document-extraction',
+  path: '/api/document-extraction',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRenewalAssessmentRoute = ApiRenewalAssessmentRouteImport.update({
   id: '/api/renewal-assessment',
   path: '/api/renewal-assessment',
@@ -46,6 +52,7 @@ export interface FileRoutesByFullPath {
   '/assessment': typeof AssessmentRoute
   '/review': typeof ReviewRoute
   '/upload': typeof UploadRoute
+  '/api/document-extraction': typeof ApiDocumentExtractionRoute
   '/api/renewal-assessment': typeof ApiRenewalAssessmentRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +60,7 @@ export interface FileRoutesByTo {
   '/assessment': typeof AssessmentRoute
   '/review': typeof ReviewRoute
   '/upload': typeof UploadRoute
+  '/api/document-extraction': typeof ApiDocumentExtractionRoute
   '/api/renewal-assessment': typeof ApiRenewalAssessmentRoute
 }
 export interface FileRoutesById {
@@ -61,20 +69,33 @@ export interface FileRoutesById {
   '/assessment': typeof AssessmentRoute
   '/review': typeof ReviewRoute
   '/upload': typeof UploadRoute
+  '/api/document-extraction': typeof ApiDocumentExtractionRoute
   '/api/renewal-assessment': typeof ApiRenewalAssessmentRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/assessment' | '/review' | '/upload' | '/api/renewal-assessment'
+    | '/'
+    | '/assessment'
+    | '/review'
+    | '/upload'
+    | '/api/document-extraction'
+    | '/api/renewal-assessment'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/assessment' | '/review' | '/upload' | '/api/renewal-assessment'
+  to:
+    | '/'
+    | '/assessment'
+    | '/review'
+    | '/upload'
+    | '/api/document-extraction'
+    | '/api/renewal-assessment'
   id:
     | '__root__'
     | '/'
     | '/assessment'
     | '/review'
     | '/upload'
+    | '/api/document-extraction'
     | '/api/renewal-assessment'
   fileRoutesById: FileRoutesById
 }
@@ -83,6 +104,7 @@ export interface RootRouteChildren {
   AssessmentRoute: typeof AssessmentRoute
   ReviewRoute: typeof ReviewRoute
   UploadRoute: typeof UploadRoute
+  ApiDocumentExtractionRoute: typeof ApiDocumentExtractionRoute
   ApiRenewalAssessmentRoute: typeof ApiRenewalAssessmentRoute
 }
 
@@ -116,6 +138,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UploadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/document-extraction': {
+      id: '/api/document-extraction'
+      path: '/api/document-extraction'
+      fullPath: '/api/document-extraction'
+      preLoaderRoute: typeof ApiDocumentExtractionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/renewal-assessment': {
       id: '/api/renewal-assessment'
       path: '/api/renewal-assessment'
@@ -131,6 +160,7 @@ const rootRouteChildren: RootRouteChildren = {
   AssessmentRoute: AssessmentRoute,
   ReviewRoute: ReviewRoute,
   UploadRoute: UploadRoute,
+  ApiDocumentExtractionRoute: ApiDocumentExtractionRoute,
   ApiRenewalAssessmentRoute: ApiRenewalAssessmentRoute,
 }
 export const routeTree = rootRouteImport
