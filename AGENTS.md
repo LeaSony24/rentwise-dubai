@@ -22,7 +22,7 @@ use the editor.
 - **AI gateway.** Keep model calls on Lovable's gateway, and keep
   `LOVABLE_API_KEY` out of browser code.
 - **Connectors.** Lovable provides native connectors. `list_connectors` shows
-  which are enabled; `add_connector` only returns the dashboard link. When a
+  which are enabled; `get_connector_setup_url` only returns the dashboard link. When a
   connector is enabled, calls go through the connector gateway and need
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
@@ -34,3 +34,5 @@ use the editor.
 - Map confirmed review snapshots through review-assessment.ts for the dashboard; never fill unavailable inputs with demo data, and gate explicit dashboard demo rendering to development.
 - Keep the n8n webhook secret in the server route's proxy; forward original PDFs as multipart and return the documented wire contract so client and server use the same parser.
 - Use isAcceptableDraft across parsing, state, display and approval: only explicitly validated draft_ready responses requiring tenant approval may retain a draft, preventing alternate paths from bypassing the contract.
+- Send the confirmed review values to n8n as the confirmed_* form fields listed in renewal-api.ts and validate them in the proxy; the workflow must prefer them over its own extraction.
+- Keep tenant-edited draft text in RenewalState next to draftApproved; every change of the displayed text resets approval so approval always refers to the text shown.

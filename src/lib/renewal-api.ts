@@ -248,6 +248,30 @@ export function isAcceptableDraft(
   );
 }
 
+/** Confirmed review-page details sent to n8n; they take precedence over the workflow's own extraction. */
+export const CONFIRMED_TEXT_FIELDS = [
+  "confirmed_tenant_name",
+  "confirmed_landlord_name",
+  "confirmed_property_address",
+  "confirmed_property_type",
+  "confirmed_contract_start_date",
+  "confirmed_contract_end_date",
+  "confirmed_currency",
+  "confirmed_notice_received_date",
+] as const;
+export const CONFIRMED_AMOUNT_FIELDS = [
+  "confirmed_current_annual_rent",
+  "confirmed_proposed_annual_rent",
+  "confirmed_security_deposit",
+  "negotiation_target_annual_rent",
+] as const;
+
+/** Blank or unreadable amounts stay blank: nothing is estimated. */
+function amountText(value: string | null): string {
+  const parsed = amount(value);
+  return parsed === null ? "" : String(parsed);
+}
+
 export function buildRenewalFormData(
   submission: RenewalSubmission,
 ): FormData {
@@ -278,6 +302,23 @@ export function buildRenewalFormData(
     "assessment_date",
     submission.assessmentDate ?? new Date().toISOString().slice(0, 10),
   );
+
+  const v = submission.values;
+  const confirmed: Record<(typeof CONFIRMED_TEXT_FIELDS)[number] | (typeof CONFIRMED_AMOUNT_FIELDS)[number], string> = {
+    confirmed_tenant_name: v.tenantNameAgreement?.trim() ?? "",
+    confirmed_landlord_name: v.landlordName?.trim() ?? "",
+    confirmed_property_address: v.propertyAddressAgreement?.trim() ?? "",
+    confirmed_property_type: v.propertyType?.trim() ?? "",
+    confirmed_contract_start_date: v.contractStartDate?.trim() ?? "",
+    confirmed_contract_end_date: v.contractEndDate?.trim() ?? "",
+    confirmed_currency: v.currency?.trim() ?? "",
+    confirmed_notice_received_date: v.noticeReceivedDate?.trim() ?? "",
+    confirmed_current_annual_rent: amountText(v.currentAnnualRent),
+    confirmed_proposed_annual_rent: amountText(v.proposedAnnualRent),
+    confirmed_security_deposit: amountText(v.securityDeposit),
+    negotiation_target_annual_rent: amountText(submission.financial.negotiationTargetAnnualRent),
+  };
+  for (const [key, value] of Object.entries(confirmed)) form.append(key, value);
 
   return form;
 }

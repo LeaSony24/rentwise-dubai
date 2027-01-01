@@ -20,6 +20,8 @@ type RenewalState = {
   confirmedValues: ReviewValues | null;
   confirmedFinancialValues: FinancialValues | null;
   backendResult: RenewalBackendResult | null;
+  /** Tenant-edited draft text; null means the original AI draft is shown. */
+  draftText: string | null;
   draftApproved: boolean;
 };
 type Action =
@@ -30,11 +32,12 @@ type Action =
   | { type: "reviewed"; reviewed: boolean }
   | { type: "clearConfirmation" }
   | { type: "backendResult"; result: RenewalBackendResult | null }
+  | { type: "draftText"; text: string | null }
   | { type: "draftApproved"; approved: boolean }
   | { type: "confirm" };
 
 function withoutConfirmation(state: RenewalState): RenewalState {
-  return { ...state, confirmedValues: null, confirmedFinancialValues: null, backendResult: null, draftApproved: false };
+  return { ...state, confirmedValues: null, confirmedFinancialValues: null, backendResult: null, draftText: null, draftApproved: false };
 }
 
 function reducer(state: RenewalState, action: Action): RenewalState {
@@ -69,10 +72,17 @@ function reducer(state: RenewalState, action: Action): RenewalState {
         backendResult: action.result && !isAcceptableDraft(action.result)
           ? { ...action.result, draft: null }
           : action.result,
+        draftText: null,
         draftApproved: false,
       };
-    case "draftApproved":
+    case "draftText":
+      // Any change to the displayed text, including restoring the original, withdraws approval.
       return isAcceptableDraft(state.backendResult)
+        ? { ...state, draftText: action.text, draftApproved: false }
+        : state;
+    case "draftApproved":
+      return isAcceptableDraft(state.backendResult) &&
+        (!action.approved || (state.draftText ?? state.backendResult?.draft ?? "").trim() !== "")
         ? { ...state, draftApproved: action.approved }
         : state;
     case "confirm":
@@ -91,7 +101,7 @@ function useRenewalStore() {
     agreement: null, notice: null, extractedValues: null,
     values: { ...EMPTY_REVIEW_VALUES }, financialValues: { ...EMPTY_FINANCIAL_VALUES },
     reviewed: false, confirmedValues: null, confirmedFinancialValues: null,
-    backendResult: null, draftApproved: false,
+    backendResult: null, draftText: null, draftApproved: false,
   });
   return {
     ...state,
@@ -104,6 +114,7 @@ function useRenewalStore() {
     setReviewed: (reviewed: boolean) => dispatch({ type: "reviewed", reviewed }),
     clearConfirmation: () => dispatch({ type: "clearConfirmation" }),
     setBackendResult: (result: RenewalBackendResult | null) => dispatch({ type: "backendResult", result }),
+    setDraftText: (text: string | null) => dispatch({ type: "draftText", text }),
     setDraftApproved: (approved: boolean) => dispatch({ type: "draftApproved", approved }),
     confirm: () => dispatch({ type: "confirm" }),
   };

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { pdfFileError } from "@/lib/pdf-file";
-import { parseRenewalBackendResponse } from "@/lib/renewal-api";
+import { CONFIRMED_AMOUNT_FIELDS, CONFIRMED_TEXT_FIELDS, parseRenewalBackendResponse } from "@/lib/renewal-api";
 
 const TIMEOUT_MS = 90_000;
 const amountField = z.string().trim().max(40).refine(
@@ -12,7 +12,14 @@ const optionalDate = z.string().trim().refine(
   (value) => value === "" || /^\d{4}-\d{2}-\d{2}$/.test(value),
   "Use a date in YYYY-MM-DD format.",
 );
+const confirmedText = z.string().trim().max(500);
+const confirmedAmount = z.string().trim().max(40).refine(
+  (value) => value === "" || /^\d+(\.\d+)?$/.test(value),
+  "Enter a non-negative amount.",
+);
 const fieldsSchema = z.object({
+  ...Object.fromEntries(CONFIRMED_TEXT_FIELDS.map((key) => [key, confirmedText])),
+  ...Object.fromEntries(CONFIRMED_AMOUNT_FIELDS.map((key) => [key, confirmedAmount])),
   monthly_take_home_income: amountField,
   monthly_rent: amountField,
   utilities: amountField,
@@ -47,19 +54,9 @@ export async function handleRenewalAssessmentRequest(
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
   if (!sameOrigin(request)) return failure("This request must come from the RentWise site.", 403);
-  //const webhookUrl = env["N8N_RENEWAL_WEBHOOK_URL"];
-  //if (!webhookUrl) return failure("The assessment service is not configured yet. Please try again later.", 503);
-
   const webhookUrl = env["N8N_RENEWAL_WEBHOOK_URL"];
+  if (!webhookUrl) return failure("The assessment service is not configured yet. Please try again later.", 503);
 
-console.log("[RentWise diagnostic]", {
-  assessmentUrlConfigured: Boolean(webhookUrl),
-  n8nVariablesAvailable: Object.keys(env).filter((key) => key.startsWith("N8N_")),
-});
-
-if (!webhookUrl) {
-  return failure("The assessment service is not configured yet. Please try again later.", 503);
-}
   let incoming: FormData;
   try {
     incoming = await request.formData();
@@ -86,6 +83,8 @@ if (!webhookUrl) {
       "other_essentials",
       "deadline_date",
       "assessment_date",
+      ...CONFIRMED_TEXT_FIELDS,
+      ...CONFIRMED_AMOUNT_FIELDS,
     ].map((key) => [key, incoming.get(key) ?? ""]),
   );
   const parsedFields = fieldsSchema.safeParse(rawFields);

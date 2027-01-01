@@ -60,6 +60,7 @@ const FINANCIAL_FIELDS: FinancialField[] = [
   { key: "school", label: "Monthly school expenses", type: "number" },
   { key: "otherEssentials", label: "Other monthly essential expenses", type: "number" },
   { key: "deadlineDate", label: "Renewal decision deadline", type: "date" },
+  { key: "negotiationTargetAnnualRent", label: "Negotiation target annual rent (optional)", type: "number" },
 ];
 
 const LABELS = Object.fromEntries(

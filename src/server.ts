@@ -7,15 +7,15 @@ type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
 };
 
-let serverEntryPromise: Promise<ServerEntry> | undefined;
+let serverEntry: ServerEntry | undefined;
 
+// Cache the loaded module, not the pending import: on Workers a promise shared across
+// requests never settles if the request that created it is cancelled.
 async function getServerEntry(): Promise<ServerEntry> {
-  if (!serverEntryPromise) {
-    serverEntryPromise = import("@tanstack/react-start/server-entry").then(
-      (m) => (m.default ?? m) as ServerEntry,
-    );
-  }
-  return serverEntryPromise;
+  if (serverEntry) return serverEntry;
+  const m = await import("@tanstack/react-start/server-entry");
+  serverEntry = (m.default ?? m) as ServerEntry;
+  return serverEntry;
 }
 
 // h3 swallows in-handler throws into a normal 500 Response with body
@@ -51,14 +51,6 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
-      console.log("[RentWise runtime environment]", {
-      envType: typeof env,
-      envIsObject: typeof env === "object" && env !== null,
-      envKeys:
-      typeof env === "object" && env !== null
-      ? Object.keys(env)
-      : [],
-     });
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);
     } catch (error) {

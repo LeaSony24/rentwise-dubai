@@ -78,6 +78,53 @@ describe("server-side n8n proxy", () => {
     expect(upstream).toHaveBeenCalledTimes(1);
   });
 
+  it("forwards corrected review values, not the originally extracted ones, to n8n", async () => {
+    const upstream = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      status: "draft_ready", extraction_validation: { validation_passed: true },
+      draft: "Review before approving.", requires_tenant_approval: true,
+    })));
+    const localFetch: typeof fetch = async (_url, init) => handleRenewalAssessmentRequest(
+      new Request("http://localhost/api/renewal-assessment", init), ENV, upstream,
+    );
+    await submitRenewalAssessment({
+      agreement: new File(["original agreement"], "agreement.pdf", { type: "application/pdf" }),
+      notice: new File(["original notice"], "notice.pdf", { type: "application/pdf" }),
+      values: {
+        ...SYNTHETIC_EXTRACTION,
+        tenantNameAgreement: " Corrected Tenant ", landlordName: "Corrected Landlord",
+        propertyAddressAgreement: "Unit 9, Corrected Tower", currentAnnualRent: "80,000", proposedAnnualRent: "84000",
+      },
+      financial: { ...EMPTY_FINANCIAL_VALUES, negotiationTargetAnnualRent: "82000" },
+    }, localFetch);
+    const body = (upstream.mock.calls[0] as [string, RequestInit])[1].body as FormData;
+    expect(body.get("confirmed_tenant_name")).toBe("Corrected Tenant");
+    expect(body.get("confirmed_landlord_name")).toBe("Corrected Landlord");
+    expect(body.get("confirmed_property_address")).toBe("Unit 9, Corrected Tower");
+    expect(body.get("confirmed_current_annual_rent")).toBe("80000");
+    expect(body.get("confirmed_proposed_annual_rent")).toBe("84000");
+    expect(body.get("confirmed_currency")).toBe("AED");
+    expect(body.get("negotiation_target_annual_rent")).toBe("82000");
+    expect(body.get("monthly_rent")).toBe("7000.00");
+  });
+
+  it("sends a blank negotiation target when the tenant gave none, never an invented one", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: "assessment_ready", extraction_validation: { validation_passed: true } })));
+    await handleRenewalAssessmentRequest(request(), ENV, fetchMock);
+    const body = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData;
+    expect(body.get("negotiation_target_annual_rent")).toBe("");
+    expect(body.get("confirmed_tenant_name")).toBe("");
+  });
+
+  it("rejects an invalid confirmed amount before calling n8n", async () => {
+    const req = request();
+    const form = await req.formData();
+    form.set("negotiation_target_annual_rent", "about 80k");
+    const fetchMock = vi.fn();
+    const result = await handleRenewalAssessmentRequest(new Request("http://localhost/api/renewal-assessment", { method: "POST", body: form }), ENV, fetchMock);
+    expect(result.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("returns an error for an n8n HTTP 500 response", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("failure", { status: 500 }));
     const result = await handleRenewalAssessmentRequest(request(), ENV, fetchMock);

@@ -85,7 +85,7 @@ const STATUS: Record<DeadlineStatus, { label: string; tone: "neutral" | "warn" |
 };
 
 export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
-  const { confirmedValues, confirmedFinancialValues, backendResult, draftApproved, setDraftApproved } = useRenewalState();
+  const { confirmedValues, confirmedFinancialValues, backendResult, draftText, draftApproved, setDraftText, setDraftApproved } = useRenewalState();
   const isDemo = demo && import.meta.env.DEV;
   const A = isDemo ? SAMPLE_ASSESSMENT : reviewAssessment(confirmedValues, confirmedFinancialValues);
   const fmt = (n: number | null) => formatAmount(n, A.currency);
@@ -100,8 +100,6 @@ export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
       }
     : housingOptions({ ...A, currentAnnualRent: A.currentAnnualRent, proposedAnnualRent: A.proposedAnnualRent, contractEndDate: A.contractEndDate });
   const comparable = canCompareOptions(options);
-
-  const [draftText, setDraftText] = useState<string | null>(null);
 
   // Computed after mount so the server and browser agree on "today".
   const [today, setToday] = useState<Date | null>(null);
@@ -169,10 +167,15 @@ export function AssessmentDashboard({ demo = false }: { demo?: boolean }) {
             <textarea
               id="draft-text"
               value={draftText ?? backendResult.draft ?? ""}
-              onChange={(event) => { setDraftText(event.target.value); if (draftApproved) setDraftApproved(false); }}
+              onChange={(event) => setDraftText(event.target.value)}
               rows={12}
               className="mt-2 w-full resize-y bg-transparent text-sm leading-relaxed text-foreground outline-hidden"
             />
+            {draftText !== null && draftText !== backendResult.draft && (
+              <button type="button" onClick={() => setDraftText(null)} className="mt-3 text-xs font-medium text-primary underline-offset-4 hover:underline">
+                Restore original draft (clears approval)
+              </button>
+            )}
           </div>
           <label className="mt-4 flex items-start gap-3 rounded-2xl border border-border bg-secondary px-5 py-4 text-sm">
             <input

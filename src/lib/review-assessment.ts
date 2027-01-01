@@ -9,6 +9,8 @@ export type FinancialValues = {
   school: string;
   otherEssentials: string;
   deadlineDate: string;
+  /** Optional rent the tenant wants to propose. Blank = not supplied; never invented. */
+  negotiationTargetAnnualRent: string;
 };
 
 export const EMPTY_FINANCIAL_VALUES: FinancialValues = {
@@ -19,6 +21,7 @@ export const EMPTY_FINANCIAL_VALUES: FinancialValues = {
   school: "",
   otherEssentials: "",
   deadlineDate: "",
+  negotiationTargetAnnualRent: "",
 };
 
 export type ReviewAssessment = Omit<AssessmentInput, "currentAnnualRent" | "proposedAnnualRent" | "contractEndDate"> & {
@@ -53,7 +56,9 @@ export function reviewAssessment(
       school: amount(financial?.school ?? null),
       otherEssentials: amount(financial?.otherEssentials ?? null),
     },
-    marketAnnualRent: null, negotiationTargetAnnualRent: null, alternativeAnnualRent: null,
+    marketAnnualRent: null,
+    negotiationTargetAnnualRent: amount(financial?.negotiationTargetAnnualRent ?? null),
+    alternativeAnnualRent: null,
     movingCosts: null, tenantDeadline: financial?.deadlineDate || null,
   };
 }

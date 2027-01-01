@@ -275,6 +275,89 @@ describe("n8n renewal submission", () => {
     expect(screen.getByText(/Approved by the tenant/)).toBeInTheDocument();
   });
 
+  const draftPayload = {
+    extraction_validation: { validation_passed: true },
+    status: "draft_ready",
+    draft: "Original AI draft.",
+    requires_tenant_approval: true,
+  };
+  const draftBox = () => screen.getByLabelText(/Review and edit your draft/);
+  const approvalBox = () => screen.getByRole("checkbox", { name: /I approve this negotiation draft/ });
+  async function openDraft() {
+    fetchMock.mockResolvedValue(response(draftPayload));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+    await waitFor(() => expect(navigateMock).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Assessment step" }));
+  }
+
+  it("submits the corrected review values from the review page", async () => {
+    fireEvent.change(screen.getByLabelText("Landlord name"), { target: { value: "Corrected Landlord LLC" } });
+    fireEvent.change(screen.getByLabelText("Proposed annual rent"), { target: { value: "108000" } });
+    fireEvent.change(screen.getByLabelText("Negotiation target annual rent (optional)"), { target: { value: "104000" } });
+    fetchMock.mockResolvedValue(response(validPayload));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Information" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const body = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as FormData;
+    expect(body.get("confirmed_landlord_name")).toBe("Corrected Landlord LLC");
+    expect(body.get("confirmed_proposed_annual_rent")).toBe("108000");
+    expect(body.get("negotiation_target_annual_rent")).toBe("104000");
+    expect(body.get("monthly_rent")).toBe("9000.00");
+  });
+
+  it("clears approval as soon as the tenant edits the draft", async () => {
+    await openDraft();
+    fireEvent.click(approvalBox());
+    expect(store().draftApproved).toBe(true);
+    fireEvent.change(draftBox(), { target: { value: "Edited by the tenant." } });
+    expect(store().draftApproved).toBe(false);
+    expect(approvalBox()).not.toBeChecked();
+    expect(screen.getByText(/Unapproved draft — tenant approval required/)).toBeInTheDocument();
+    expect(screen.queryByText(/Approved by the tenant/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the edited draft and its approval together when moving between pages", async () => {
+    await openDraft();
+    fireEvent.change(draftBox(), { target: { value: "Edited by the tenant." } });
+    fireEvent.click(screen.getByRole("button", { name: "Review step" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assessment step" }));
+    expect(draftBox()).toHaveValue("Edited by the tenant.");
+    expect(approvalBox()).not.toBeChecked();
+
+    fireEvent.click(approvalBox());
+    fireEvent.click(screen.getByRole("button", { name: "Review step" }));
+    fireEvent.click(screen.getByRole("button", { name: "Assessment step" }));
+    expect(draftBox()).toHaveValue("Edited by the tenant.");
+    expect(approvalBox()).toBeChecked();
+    expect(screen.getByText(/Approved by the tenant/)).toBeInTheDocument();
+  });
+
+  it("resets approval when the original AI draft replaces an edited draft", async () => {
+    await openDraft();
+    fireEvent.change(draftBox(), { target: { value: "Edited by the tenant." } });
+    fireEvent.click(approvalBox());
+    fireEvent.click(screen.getByRole("button", { name: /Restore original draft/ }));
+    expect(draftBox()).toHaveValue("Original AI draft.");
+    expect(store().draftApproved).toBe(false);
+
+    fireEvent.change(draftBox(), { target: { value: "Edited again." } });
+    fireEvent.click(approvalBox());
+    act(() => store().setBackendResult({
+      status: "draft_ready", validationPassed: true, validationIssues: [],
+      extractedValues: null, draft: "New AI draft.", requiresTenantApproval: true,
+    }));
+    expect(draftBox()).toHaveValue("New AI draft.");
+    expect(store().draftApproved).toBe(false);
+  });
+
+  it("cannot approve an emptied draft and never offers sending or sharing", async () => {
+    await openDraft();
+    fireEvent.change(draftBox(), { target: { value: "   " } });
+    expect(approvalBox()).toBeDisabled();
+    act(() => store().setDraftApproved(true));
+    expect(store().draftApproved).toBe(false);
+    expect(screen.queryByRole("button", { name: /send|share/i })).not.toBeInTheDocument();
+  });
+
   it("prevents duplicate submissions while the first request is processing", async () => {
     let resolveRequest!: (value: Response) => void;
     fetchMock.mockReturnValue(new Promise<Response>((resolve) => { resolveRequest = resolve; }));
